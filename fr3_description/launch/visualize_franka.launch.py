@@ -23,25 +23,18 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
 
-def robot_state_publisher_spawner(context: LaunchContext, arm_id, arm_name, load_gripper, ee_id):
-    arm_id_str = context.perform_substitution(arm_id)
-    arm_name_str = context.perform_substitution(arm_name)
+def robot_state_publisher_spawner(context: LaunchContext, load_gripper, ee_id):
     load_gripper_str = context.perform_substitution(load_gripper)
     ee_id_str = context.perform_substitution(ee_id)
     franka_xacro_filepath = os.path.join(
         get_package_share_directory("fr3_description"),
         "robots",
-        arm_id_str,
-        arm_id_str + "_description.urdf.xacro",
+        "fr3",
+        "fr3" + ".urdf.xacro",
     )
     robot_description = xacro.process_file(
-        franka_xacro_filepath, mappings={
-            "hand": load_gripper_str,
-            "ee_id": ee_id_str,
-            "ros2_controls": True}
+        franka_xacro_filepath, mappings={"hand": load_gripper_str, "ee_id": ee_id_str}
     ).toprettyxml(indent="  ")
-
-    print(robot_description)
 
     return [
         Node(
@@ -61,12 +54,6 @@ def generate_launch_description():
     ee_id_parameter_name = "ee_id"
     ee_id = LaunchConfiguration(ee_id_parameter_name)
 
-    arm_id_parameter_name = "arm_id"
-    arm_id = LaunchConfiguration(arm_id_parameter_name)
-
-    arm_name_parameter_name = "arm_name"
-    arm_name = LaunchConfiguration(arm_name_parameter_name)
-
     rviz_file = os.path.join(
         get_package_share_directory("fr3_description"),
         "rviz",
@@ -74,7 +61,7 @@ def generate_launch_description():
     )
 
     robot_state_publisher_spawner_opaque_function = OpaqueFunction(
-        function=robot_state_publisher_spawner, args=[arm_id, arm_name, load_gripper, ee_id]
+        function=robot_state_publisher_spawner, args=[load_gripper, ee_id]
     )
 
     return LaunchDescription(
@@ -91,14 +78,6 @@ def generate_launch_description():
                 default_value="franka_hand",
                 description="ID of the type of end-effector used. Supporter values: "
                 "none, franka_hand, cobot_pump",
-            ),
-            DeclareLaunchArgument(
-                arm_id_parameter_name,
-                default_value="fr3"
-            ),
-            DeclareLaunchArgument(
-                arm_name_parameter_name,
-                default_value="arm"
             ),
             robot_state_publisher_spawner_opaque_function,
             Node(

@@ -4,9 +4,6 @@
   <!-- Name for the robot -->
   <xacro:arg name="arm_id" default="fr3" />
 
-  <!-- Name for the arm -->
-  <xacro:arg name="arm_name" default="franka_arm" />
-
   <!-- End-effector id" -->
   <xacro:arg name="ee_id" default="franka_hand" />
 
@@ -14,7 +11,7 @@
   <xacro:arg name="ee_color" default="white" />
 
   <!-- Where is the end-effector connected to?  -->
-  <xacro:arg name="connection" default="$(arg arm_id)_$(arg arm_name)_link8" />
+  <xacro:arg name="connection" default="$(arg arm_id)_link8" />
 
   <!-- Should self-collision be enabled? -->
   <xacro:arg name="with_sc" default="false" />
@@ -38,6 +35,6 @@
   <xacro:arg name="gazebo" default="false" />
 
   <!-- Should fake sensors be used? -->
-  <xacro:arg name="description_pkg" default="franka_description" />
+  <xacro:arg name="description_pkg" default="fr3_description" />
 
 </robot>

@@ -33,17 +33,17 @@
   <!-- rpy:   Rotation of the *_sc link relative to parent [rad]  -->
   <!-- self_collision_geometries:  self <collision> models        -->
   <!-- ========================================================== -->
-  <xacro:macro name="link_with_sc" params="name arm_name prefix=${arm_id} rpy:='0 0 0' **self_collision_geometries gazebo:=false with_sc:=false">
+  <xacro:macro name="link_with_sc" params="name prefix=${arm_id}_ rpy:='0 0 0' **self_collision_geometries gazebo:=false with_sc:=false">
     <!-- sub-link defining detailed meshes for collision with environment -->
-    <link name="${prefix}_${arm_name}_${name}">
-      <visual name="${prefix}_${arm_name}_${name}_visual">
+    <link name="${prefix}${name}">
+      <visual name="${prefix}${name}_visual">
         <geometry>
-          <mesh filename="package://${description_pkg}/meshes/robot_arms/${arm_id}/visual/${name}.dae" />
+          <mesh filename="package://${description_pkg}/meshes/robot_arms/fr3/visual/${name}.dae" />
         </geometry>
       </visual>
-      <collision name="${prefix}_${arm_name}_${name}_collision">
+      <collision name="${prefix}${name}_collision">
         <geometry>
-          <mesh filename="package://fr3_description/meshes/robot_arms/${arm_id}/collision/${name}.stl" />
+          <mesh filename="package://fr3_description/meshes/robot_arms/fr3/collision/${name}.stl" />
         </geometry>
       </collision>
       <xacro:franka-inertials name="${name}" />
@@ -51,16 +51,16 @@
 
     <!-- sub-link defining coarse geometries of real robot's internal self-collision -->
     <xacro:if value="${with_sc}">
-      <link name="${prefix}_${arm_name}_${name}_sc">
+      <link name="${prefix}${name}_sc">
         <xacro:unless value="${gazebo}">
           <xacro:insert_block name="self_collision_geometries" />
         </xacro:unless>
       </link>
       <!-- fixed joint between both sub-links -->
-      <joint name="${prefix}_${arm_name}_${name}_sc_joint" type="fixed">
+      <joint name="${prefix}${name}_sc_joint" type="fixed">
         <origin rpy="${rpy}" />
-        <parent link="${prefix}_${arm_name}_${name}" />
-        <child link="${prefix}_${arm_name}_${name}_sc" />
+        <parent link="${prefix}${name}" />
+        <child link="${prefix}${name}_sc" />
       </joint>
     </xacro:if>
   </xacro:macro>
