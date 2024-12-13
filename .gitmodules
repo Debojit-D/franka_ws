@@ -1,6 +1,6 @@
 [submodule "franka_ros2"]
 	path = franka_ros2
-	url = git@github.com:NavIQLabs/franka_ros2.git
+	url = https://github.com/NavIQLabs/franka_ros2.git
 	branch = custom_branch
 [submodule "franka_description"]
 	path = franka_description
