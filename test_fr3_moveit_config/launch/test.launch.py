@@ -61,6 +61,8 @@ def launch_setup(context, *args, **kwargs):
             "ros2",
             "control",
             "load_controller",
+            "--set-state",
+            "active",
             "joint_state_broadcaster",
         ],
         output="screen",
