@@ -4,7 +4,7 @@ Codebase for franka to handle ros2 packages and applications for bimanipulation,
 
 
 
-## Installation for Dev system (User PC's not the one connected to h/w)
+## Installation for Dev system (User PC'c, not the one connected to h/w)
 
 Assuming that this system will be running on ROS2 Humble on Ubuntu 22. Add yourself to the organisation of NavIQ Labs.
 
@@ -34,40 +34,20 @@ rosdep update
 rosdep install --from-paths src -y --ignore-src
 ```
 
-After dependencies are installed, make sure you have base env (no conda and franka_ros2 core packages installation is followed):
+After dependencies are installed, make sure you have base env (no conda and franka_ros2 core packages installation is followed (https://github.com/frankaemika/franka_ros2/blob/humble/README.md)):
 
 ```
  colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release 
- 
+
 ```
 
-This will install QPOASES through the vendor. Then run:
+This will setup franka_ros2 core packages
 ```
 colcon build
 source install/local_setup.bash
 ```
 
 **Note: If you have Zsh then you'll have to source local_setup.zsh**
-## Running the Controllers, simulation, and teleop
 
-After that you can Run the simulation and controllers (takes arguments robot_name and debug): (!! keep foot sensor false for sim)
-
-```
-ros2 launch bringup_controllers controllers_sim.launch.py robot_name:=go1 debug:=false foot_sensor:=false
-```
-In a New tab, source the workspace and run:
-
-```
-ros2 run gazebo_ros2_control set_model_configuration_node --ros-args -p robot_name:=go1
-```
-
-In a New tab, once the simulation has loaded the robot in init pose, source the workspace and run:
-
-```
-ros2 run state_machine state_machine_node
-```
-
-In a New tab, source the workspace and run:
-```
-ros2 run teleop key_interface_node
-```
+## Installation for Robot PC
+[ADD here]
