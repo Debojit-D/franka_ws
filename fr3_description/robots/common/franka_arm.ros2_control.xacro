@@ -13,6 +13,11 @@
     <ros2_control name="${arm_id}_FrankaHardwareInterface" type="system">
         <hardware>
           <param name="arm_id">${arm_id}</param>
+          <xacro:if value="${use_fake_hardware}">
+            <plugin>fake_components/GenericSystem</plugin>
+            <param name="fake_sensor_commands">${fake_sensor_commands}</param>
+            <param name="state_following_offset">0.0</param>
+          </xacro:if>
 
           <xacro:if value="${gazebo}">
             <plugin>franka_ign_ros2_control/IgnitionSystem</plugin>
@@ -56,7 +61,7 @@
       </xacro:if>
 
     </ros2_control>
-    <xacro:if value="${gazebo}">
+    <xacro:if value="${gazebo and arm_id == 'fr3_left'}">
       <gazebo>
         <plugin filename="franka_ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
           <parameters>$(find fr3_gazebo_bringup)/config/franka_gazebo_controllers.yaml</parameters>

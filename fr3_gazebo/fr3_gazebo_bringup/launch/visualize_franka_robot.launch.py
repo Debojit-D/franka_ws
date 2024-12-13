@@ -36,7 +36,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
     franka_hand_str = context.perform_substitution(franka_hand)
 
     franka_xacro_file = os.path.join(
-        get_package_share_directory('franka_description'),
+        get_package_share_directory('fr3_description'),
         'robots',
         "fr3",
         "fr3" + '.urdf.xacro'
@@ -106,7 +106,7 @@ def prepare_launch_description():
     )
 
     # Visualize in RViz
-    rviz_file = os.path.join(get_package_share_directory('franka_description'), 'rviz',
+    rviz_file = os.path.join(get_package_share_directory('fr3_description'), 'rviz',
                              'visualize_franka.rviz')
     rviz = Node(package='rviz2',
              executable='rviz2',
@@ -148,7 +148,7 @@ def generate_launch_description():
 
     set_env_vars_resources = AppendEnvironmentVariable(
         'GZ_SIM_RESOURCE_PATH',
-        os.path.join(get_package_share_directory('franka_description')))
+        os.path.join(get_package_share_directory('fr3_description')))
 
     launch_description.add_action(set_env_vars_resources)
 

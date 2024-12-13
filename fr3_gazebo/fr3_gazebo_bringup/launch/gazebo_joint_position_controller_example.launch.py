@@ -57,7 +57,6 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
         package='robot_state_publisher',
         executable='robot_state_publisher',
         name='robot_state_publisher',
-        output='both',
         parameters=[
             robot_description,
         ]
@@ -121,7 +120,8 @@ def prepare_launch_description():
     )
 
     load_joint_position_example_controller = ExecuteProcess(
-        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 'joint_position_example_controller'],
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 
+                'joint_position_example_controller'],
         output='screen'
     )
 

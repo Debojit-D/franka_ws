@@ -68,28 +68,38 @@
                       gazebo_effort="$(arg gazebo_effort)">
   </xacro:franka_robot>
 
- <link name="base"></link>
+  <!-- Use "base" as the global frame for now -->
+  <xacro:unless value="$(arg gazebo)">
+    <link name="base"></link>
 
-  <joint name="base_to_left" type="fixed">
-    <parent link="base"/>
-    <child link="$(arg left_arm_id)_base"/>
-    <origin xyz="0 0.2 0" xpy="0 0 0"/>
-  </joint>
+    <joint name="base_to_left" type="fixed">
+      <parent link="base"/>
+      <child link="$(arg left_arm_id)_base"/>
+      <origin xyz="0 0.2 0" xpy="0 0 0"/>
+    </joint>
 
-  <joint name="base_to_right" type="fixed">
-    <parent link="base"/>
-    <child link="$(arg right_arm_id)_base"/>
-    <origin xyz="0 -0.2 0" xpy="0 0 0"/>
-  </joint>
-  
-  <xacro:if value="$(arg ros2_control)">
-    <xacro:if value="$(arg use_fake_hardware)">
-      <xacro:include filename="$(find fr3_description)/robots/common/franka_arm_fake_hardware.ros2_control.xacro" />
-      <xacro:franka_arm_ros2_fake_control
-            fake_sensor_commands="$(arg fake_sensor_commands)"
-            gazebo="$(arg gazebo)"
-            hand="$(arg hand)"
-            gazebo_effort="$(arg gazebo_effort)" />
-    </xacro:if>
+    <joint name="base_to_right" type="fixed">
+      <parent link="base"/>
+      <child link="$(arg right_arm_id)_base"/>
+      <origin xyz="0 -0.2 0" xpy="0 0 0"/>
+    </joint>
+  </xacro:unless>
+
+  <!-- Gazebo requires a world frame to operate  -->
+  <xacro:if value="$(arg gazebo)">
+    <link name="world"></link>
+
+    <joint name="world_to_left" type="fixed">
+      <parent link="world"/>
+      <child link="$(arg left_arm_id)_link0"/>
+      <origin xyz="0 0.2 0" xpy="0 0 0"/>
+    </joint>
+
+    <joint name="world_to_right" type="fixed">
+      <parent link="world"/>
+      <child link="$(arg right_arm_id)_link0"/>
+      <origin xyz="0 -0.2 0" xpy="0 0 0"/>
+    </joint>
   </xacro:if>
+  
 </robot>

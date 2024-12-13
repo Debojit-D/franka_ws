@@ -80,18 +80,6 @@
     <!-- Definition of additional Gazebo tags -->
     <xacro:if value="${gazebo}">
 
-      <xacro:if value="${parent != ''}">
-        <!-- Gazebo requires a joint to a link called "world" for statically mounted robots -->
-        <xacro:if value="${parent == 'world'}">
-          <link name="${parent}" />
-        </xacro:if>
-        <joint name="${parent}_joint" type="fixed">
-          <origin xyz="${xyz}" rpy="${rpy}" />
-          <parent link="${parent}" />
-          <child  link="${arm_id}_link0" />
-        </joint>
-      </xacro:if>
-
       <xacro:gazebo-joint joint="${arm_id}_joint1" transmission="hardware_interface/PositionJointInterface" />
       <xacro:gazebo-joint joint="${arm_id}_joint2" transmission="hardware_interface/PositionJointInterface" />
       <xacro:gazebo-joint joint="${arm_id}_joint3" transmission="hardware_interface/PositionJointInterface" />
@@ -131,7 +119,7 @@
       </xacro:if>
     </xacro:if>
 
-    <xacro:if value="${ros2_control and use_fake_hardware == 0}">
+    <xacro:if value="${ros2_control}">
       <xacro:include filename="$(find fr3_description)/robots/common/franka_arm.ros2_control.xacro"/>
       <xacro:franka_arm_ros2_control
           arm_id="${arm_id}"
