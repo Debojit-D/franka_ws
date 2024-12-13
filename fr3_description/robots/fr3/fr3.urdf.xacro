@@ -101,5 +101,14 @@
       <origin xyz="0 -0.2 0" xpy="0 0 0"/>
     </joint>
   </xacro:if>
-  
+
+  <!-- Launch the gazebo plugin only once -->
+  <xacro:if value="$(arg gazebo)">
+    <gazebo>
+      <plugin filename="franka_ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
+        <parameters>$(find fr3_gazebo_bringup)/config/franka_gazebo_controllers.yaml</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+
 </robot>

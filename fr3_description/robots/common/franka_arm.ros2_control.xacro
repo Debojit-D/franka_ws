@@ -61,13 +61,6 @@
       </xacro:if>
 
     </ros2_control>
-    <xacro:if value="${gazebo and arm_id == 'fr3_left'}">
-      <gazebo>
-        <plugin filename="franka_ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
-          <parameters>$(find fr3_gazebo_bringup)/config/franka_gazebo_controllers.yaml</parameters>
-        </plugin>
-      </gazebo>
-    </xacro:if>
 
   </xacro:macro>
 </robot>
