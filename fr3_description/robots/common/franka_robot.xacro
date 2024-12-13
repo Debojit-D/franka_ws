@@ -131,16 +131,16 @@
       </xacro:if>
     </xacro:if>
 
-    <xacro:if value="${ros2_control}">
+    <xacro:if value="${ros2_control and use_fake_hardware == 0}">
       <xacro:include filename="$(find fr3_description)/robots/common/franka_arm.ros2_control.xacro"/>
       <xacro:franka_arm_ros2_control
-          arm_id="$(arg arm_id)"
-          robot_ip="$(arg robot_ip)"
-          use_fake_hardware="$(arg use_fake_hardware)"
-          fake_sensor_commands="$(arg fake_sensor_commands)"
-          gazebo="$(arg gazebo)"
-          hand="$(arg hand)"
-          gazebo_effort="$(arg gazebo_effort)"
+          arm_id="${arm_id}"
+          robot_ip="${robot_ip}"
+          use_fake_hardware="${use_fake_hardware}"
+          fake_sensor_commands="${fake_sensor_commands}"
+          gazebo="${gazebo}"
+          hand="${hand}"
+          gazebo_effort="${gazebo_effort}"
       />
     </xacro:if>
 

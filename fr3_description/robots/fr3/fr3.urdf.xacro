@@ -81,5 +81,15 @@
     <child link="$(arg right_arm_id)_base"/>
     <origin xyz="0 -0.2 0" xpy="0 0 0"/>
   </joint>
-
+  
+  <xacro:if value="$(arg ros2_control)">
+    <xacro:if value="$(arg use_fake_hardware)">
+      <xacro:include filename="$(find fr3_description)/robots/common/franka_arm_fake_hardware.ros2_control.xacro" />
+      <xacro:franka_arm_ros2_fake_control
+            fake_sensor_commands="$(arg fake_sensor_commands)"
+            gazebo="$(arg gazebo)"
+            hand="$(arg hand)"
+            gazebo_effort="$(arg gazebo_effort)" />
+    </xacro:if>
+  </xacro:if>
 </robot>
