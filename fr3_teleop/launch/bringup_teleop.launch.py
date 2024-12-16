@@ -13,9 +13,9 @@ def generate_launch_description():
     config_file_arg = DeclareLaunchArgument(
         'config_file',
         default_value=os.path.join(
-            get_package_share_directory('teleop_core'),
+            get_package_share_directory('fr3_teleop'),
             'config',
-            'teleoperation_config_kawada.yaml'
+            'franka_exo_teleop.yaml'
         ),
         description='Path to the YAML configuration file'
     )
