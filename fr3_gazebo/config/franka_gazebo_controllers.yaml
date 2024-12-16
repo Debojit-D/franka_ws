@@ -2,18 +2,19 @@ controller_manager:
   ros__parameters:
     update_rate: 1000  # Hz
 
-    left_joint_impedance_controller:
-      type: fr3_controllers/JointImpedanceController
+    left_joint_position_controller:
+      type: "fr3_controllers/JointPositionController"
 
-    right_joint_impedance_controller:
-      type: fr3_controllers/JointImpedanceController
+    right_joint_position_controller:
+      type: "fr3_controllers/JointPositionController"
 
     joint_state_broadcaster:
-      type: joint_state_broadcaster/JointStateBroadcaster
+      type: "joint_state_broadcaster/JointStateBroadcaster"
 
-left_joint_impedance_controller:
+left_joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
+    gazebo: true
     k_gains:
       - 24.0
       - 24.0
@@ -31,9 +32,10 @@ left_joint_impedance_controller:
       - 1.0
       - 0.5
 
-right_joint_impedance_controller:
+right_joint_position_controller:
   ros__parameters:
     arm_id: "fr3_right"
+    gazebo: true
     k_gains:
       - 24.0
       - 24.0

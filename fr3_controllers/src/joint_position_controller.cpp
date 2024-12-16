@@ -90,6 +90,7 @@ CallbackReturn JointPositionController::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   is_gazebo_ = get_node()->get_parameter("gazebo").as_bool();
 
+  arm_id_ = get_node()->get_parameter("arm_id").as_string();
   auto parameters_client =
       std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
   parameters_client->wait_for_service();

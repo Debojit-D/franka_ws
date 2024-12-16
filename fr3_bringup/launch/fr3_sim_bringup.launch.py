@@ -48,6 +48,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
             'hand': load_gripper_str,
             'ros2_control': 'true',
             'gazebo': 'true',
+            # 'gazebo_effort': 'true',
             'ee_id': franka_hand_str
         }
     )
@@ -122,13 +123,13 @@ def prepare_launch_description():
 
     load_left_arm_controller = ExecuteProcess(
         cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 
-                'left_joint_impedence_controller'],
+                'left_joint_position_controller'],
         output='screen'
     )
 
     load_right_arm_controller = ExecuteProcess(
         cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 
-                'right_joint_impedence_controller'],
+                'right_joint_position_controller'],
         output='screen'
     )
 
