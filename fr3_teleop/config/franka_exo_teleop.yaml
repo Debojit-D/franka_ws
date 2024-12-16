@@ -9,7 +9,7 @@ teleop_supervisor_node:
 
     planners:
       - name: "exo_cartesian_planner"
-        type: "teleop_core::DualGroupCartesianMetaPlanner"
+        type: "fr3_teleop::DualGroupCartesianExoPlanner"
         planning_groups: ["left_arm", "right_arm"]
     
 
