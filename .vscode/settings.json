@@ -1,0 +1,21 @@
+{
+  "python.autoComplete.extraPaths": [
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/home/deto/fr3_ws/install/franka_gripper/local/lib/python3.10/dist-packages",
+    "/home/deto/fr3_ws/install/franka_msgs/local/lib/python3.10/dist-packages",
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/opt/ros/humble/lib/python3.10/site-packages",
+    "/opt/ros/humble/local/lib/python3.10/dist-packages"
+  ],
+  "python.analysis.extraPaths": [
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/home/deto/fr3_ws/install/franka_gripper/local/lib/python3.10/dist-packages",
+    "/home/deto/fr3_ws/install/franka_msgs/local/lib/python3.10/dist-packages",
+    "/opt/openrobots/lib/python3.10/site-packages",
+    "/opt/ros/humble/lib/python3.10/site-packages",
+    "/opt/ros/humble/local/lib/python3.10/dist-packages"
+  ],
+  "cmake.sourceDirectory": "/home/deto/fr3_ws/src/fr3_ros2/fr3_gazebo"
+}

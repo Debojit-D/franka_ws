@@ -1,0 +1,38 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/deto/fr3_ws/install/joint_trajectory_controller/include/**",
+        "/home/deto/fr3_ws/install/franka_robot_state_broadcaster/include/**",
+        "/home/deto/fr3_ws/install/franka_example_controllers/include/**",
+        "/home/deto/fr3_ws/install/franka_semantic_components/include/**",
+        "/home/deto/fr3_ws/install/franka_ign_ros2_control/include/**",
+        "/home/deto/fr3_ws/install/franka_hardware/include/**",
+        "/home/deto/fr3_ws/install/fr3_hardware_interface/include/**",
+        "/home/deto/fr3_ws/install/franka_msgs/include/**",
+        "/home/deto/fr3_ws/install/fr3_controllers/include/**",
+        "/opt/ros/humble/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/fr3_controllers/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/fr3_hardware_interface/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_example_controllers/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_gazebo/franka_ign_ros2_control/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_gripper/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_hardware/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_robot_state_broadcaster/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/franka_semantic_components/include/**",
+        "/home/deto/fr3_ws/src/fr3_ros2/franka_ros2/joint_trajectory_controller/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}

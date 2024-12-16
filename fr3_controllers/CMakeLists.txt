@@ -53,7 +53,7 @@ ament_target_dependencies(
 )
 
 pluginlib_export_plugin_description_file(
-        fr3_controllers fr3_controllers.xml)
+        controller_interface fr3_controllers.xml)
 
 install(
         TARGETS
