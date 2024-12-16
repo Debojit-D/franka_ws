@@ -49,7 +49,7 @@ include_directories(
 
 # Install config files
 install(DIRECTORY
-  config 
+  config launch
   DESTINATION share/${PROJECT_NAME}
 )
 #################################### Shared library for the dual group cartesian exo planner####################################
