@@ -11,28 +11,18 @@ teleop_supervisor_node:
       - name: "exo_cartesian_planner"
         type: "teleop_core::DualGroupCartesianMetaPlanner"
         planning_groups: ["left_arm", "right_arm"]
-        
-
-      - name: "joint_mapping_planner"
-        type: "teleop_core::JointMappingPlanner"
-        planning_groups: ["head","torso", "end_effector"]
+    
 
     planning_groups:
       - group_name: "left_arm"
         group_type: "cartesian"
         group_planning_frame: "left_base_link"
-        # group_base_position: [0.0, -0.4, 0.0] # Initial position wrt world frame
-        group_base_position: [0.0, 0.0, 0.0] # Initial position wrt world frame
+        group_base_position: [0.0, -0.4, 0.0] # Initial position wrt world frame
         group_base_orientation: [0.0, 0.0, 0.0, 1.0] # Intial quaternion wrt world frame
 
       - group_name: "right_arm"
         group_type: "cartesian"
         group_planning_frame: "right_base_link"
-        # group_base_position: [0.0, 0.4, 0.0] # Initial position wrt world frame
-        group_base_position: [0.0, 0.0, 0.0] # Initial position wrt world frame
+        group_base_position: [0.0, 0.4, 0.0] # Initial position wrt world frame
         group_base_orientation: [0.0, 0.0, 0.0, 1.0] # Intial quaternion wrt world frame
-
-      - group_name: "end_effector"
-        group_type: "joint"
-        group_joint_names: ["gripper_finger_joint_left", "gripper_finger_joint_right"]
       
