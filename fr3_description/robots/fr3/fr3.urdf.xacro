@@ -22,7 +22,8 @@
   <xacro:arg name="ros2_control" default="false" />
 
   <!-- IP address or hostname of the robot" -->
-  <xacro:arg name="robot_ip" default="" />
+  <xacro:arg name="left_robot_ip" default="" />
+  <xacro:arg name="right_robot_ip" default="" />
 
   <!-- Should a fake hardware be used? -->
   <xacro:arg name="use_fake_hardware" default="false" />
@@ -36,71 +37,87 @@
   <!-- Should the robot be spawned in Gazebo with effort interfaces?" -->
   <xacro:arg name="gazebo_effort" default="false" />
 
-  <xacro:franka_robot arm_id="$(arg left_arm_id)"
-                      joint_limits="${xacro.load_yaml('$(find fr3_description)/robots/fr3/joint_limits.yaml')}"
-                      inertials="${xacro.load_yaml('$(find fr3_description)/robots/fr3/inertials.yaml')}"
-                      kinematics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/kinematics.yaml')}"
-                      dynamics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/dynamics.yaml')}"
-                      gazebo="$(arg gazebo)"
-                      hand="$(arg hand)"
-                      ee_id="$(arg ee_id)"
-                      with_sc="$(arg with_sc)"
-                      ros2_control="$(arg ros2_control)"
-                      robot_ip="$(arg robot_ip)"
-                      use_fake_hardware="$(arg use_fake_hardware)"
-                      fake_sensor_commands="$(arg fake_sensor_commands)"
-                      gazebo_effort="$(arg gazebo_effort)">
-  </xacro:franka_robot>
-
-  <xacro:franka_robot arm_id="$(arg right_arm_id)"
-                      joint_limits="${xacro.load_yaml('$(find fr3_description)/robots/fr3/joint_limits.yaml')}"
-                      inertials="${xacro.load_yaml('$(find fr3_description)/robots/fr3/inertials.yaml')}"
-                      kinematics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/kinematics.yaml')}"
-                      dynamics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/dynamics.yaml')}"
-                      gazebo="$(arg gazebo)"
-                      hand="$(arg hand)"
-                      ee_id="$(arg ee_id)"
-                      with_sc="$(arg with_sc)"
-                      ros2_control="$(arg ros2_control)"
-                      robot_ip="$(arg robot_ip)"
-                      use_fake_hardware="$(arg use_fake_hardware)"
-                      fake_sensor_commands="$(arg fake_sensor_commands)"
-                      gazebo_effort="$(arg gazebo_effort)">
-  </xacro:franka_robot>
+  <xacro:property name="has_left" value="$(arg left_robot_ip)"/>
+  <xacro:property name="has_right" value="$(arg right_robot_ip)"/>
 
   <!-- Use "base" as the global frame for now -->
   <xacro:unless value="$(arg gazebo)">
     <link name="base"></link>
 
-    <joint name="base_to_left" type="fixed">
-      <parent link="base"/>
-      <child link="$(arg left_arm_id)_base"/>
-      <origin xyz="0 0.2 0" xpy="0 0 0"/>
-    </joint>
+    <xacro:unless value="${has_left == ''}">
+      <joint name="base_to_left" type="fixed">
+        <parent link="base"/>
+        <child link="$(arg left_arm_id)_base"/>
+        <origin xyz="0 0.2 0" xpy="0 0 0"/>
+      </joint>
+    </xacro:unless>
 
-    <joint name="base_to_right" type="fixed">
-      <parent link="base"/>
-      <child link="$(arg right_arm_id)_base"/>
-      <origin xyz="0 -0.2 0" xpy="0 0 0"/>
-    </joint>
+    <xacro:unless value="${has_right == ''}">
+      <joint name="base_to_right" type="fixed">
+        <parent link="base"/>
+        <child link="$(arg right_arm_id)_base"/>
+        <origin xyz="0 -0.2 0" xpy="0 0 0"/>
+      </joint>
+    </xacro:unless>
+
   </xacro:unless>
 
   <!-- Gazebo requires a world frame to operate  -->
   <xacro:if value="$(arg gazebo)">
     <link name="world"></link>
 
-    <joint name="world_to_left" type="fixed">
-      <parent link="world"/>
-      <child link="$(arg left_arm_id)_link0"/>
-      <origin xyz="0 0.2 0" xpy="0 0 0"/>
-    </joint>
+    <xacro:unless value="${has_left == ''}">
+      <joint name="world_to_left" type="fixed">
+        <parent link="world"/>
+        <child link="$(arg left_arm_id)_link0"/>
+        <origin xyz="0 0.2 0" xpy="0 0 0"/>
+      </joint>
+    </xacro:unless>
 
-    <joint name="world_to_right" type="fixed">
-      <parent link="world"/>
-      <child link="$(arg right_arm_id)_link0"/>
-      <origin xyz="0 -0.2 0" xpy="0 0 0"/>
-    </joint>
+    <xacro:unless value="${has_right == ''}">
+      <joint name="world_to_right" type="fixed">
+        <parent link="world"/>
+        <child link="$(arg right_arm_id)_link0"/>
+        <origin xyz="0 -0.2 0" xpy="0 0 0"/>
+      </joint>
+    </xacro:unless>
   </xacro:if>
+
+  <xacro:unless value="${has_left == ''}">
+    <xacro:franka_robot arm_id="$(arg left_arm_id)"
+                        joint_limits="${xacro.load_yaml('$(find fr3_description)/robots/fr3/joint_limits.yaml')}"
+                        inertials="${xacro.load_yaml('$(find fr3_description)/robots/fr3/inertials.yaml')}"
+                        kinematics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/kinematics.yaml')}"
+                        dynamics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/dynamics.yaml')}"
+                        gazebo="$(arg gazebo)"
+                        hand="$(arg hand)"
+                        ee_id="$(arg ee_id)"
+                        with_sc="$(arg with_sc)"
+                        ros2_control="$(arg ros2_control)"
+                        robot_ip="$(arg left_robot_ip)"
+                        use_fake_hardware="$(arg use_fake_hardware)"
+                        fake_sensor_commands="$(arg fake_sensor_commands)"
+                        gazebo_effort="$(arg gazebo_effort)">
+    </xacro:franka_robot>
+  </xacro:unless>
+
+  <xacro:unless value="${has_right == ''}">
+    <xacro:franka_robot arm_id="$(arg right_arm_id)"
+                        joint_limits="${xacro.load_yaml('$(find fr3_description)/robots/fr3/joint_limits.yaml')}"
+                        inertials="${xacro.load_yaml('$(find fr3_description)/robots/fr3/inertials.yaml')}"
+                        kinematics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/kinematics.yaml')}"
+                        dynamics="${xacro.load_yaml('$(find fr3_description)/robots/fr3/dynamics.yaml')}"
+                        gazebo="$(arg gazebo)"
+                        hand="$(arg hand)"
+                        ee_id="$(arg ee_id)"
+                        with_sc="$(arg with_sc)"
+                        ros2_control="$(arg ros2_control)"
+                        robot_ip="$(arg right_robot_ip)"
+                        use_fake_hardware="$(arg use_fake_hardware)"
+                        fake_sensor_commands="$(arg fake_sensor_commands)"
+                        gazebo_effort="$(arg gazebo_effort)">
+    </xacro:franka_robot>
+  </xacro:unless>
 
   <!-- Launch the gazebo plugin only once -->
   <xacro:if value="$(arg gazebo)">

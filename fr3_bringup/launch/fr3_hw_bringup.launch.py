@@ -15,8 +15,9 @@
 # Main h/w launch bringup of franka controllers (Low level and harwdare interface, should take care of bimanula configuration as well and IP's etc)
 
 import os
+import xacro
+import yaml
 from ament_index_python.packages import get_package_share_directory
-
 
 from launch import LaunchDescription
 from launch.substitutions import LaunchConfiguration, Command, PathJoinSubstitution
@@ -26,26 +27,48 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
 
-
-
-
 def launch_setup(context, *args, **kwargs):
 
     # Read Arguments here 
-    debug = context.perform_substitution(LaunchConfiguration('debug')) # Just for reference, basically all xacro arguments
-    robot_name = context.perform_substitution(LaunchConfiguration('robot_name')) # Just for reference
+    debug = context.perform_substitution(LaunchConfiguration('debug')) 
+    ros2_control_val = context.perform_substitution(LaunchConfiguration('ros2_control'))
+    load_gripper_val = context.perform_substitution(LaunchConfiguration('load_gripper'))
+    ee_id_val = context.perform_substitution(LaunchConfiguration('ee_id'))
+    use_fake_hardware = context.perform_substitution(LaunchConfiguration('use_fake_hardware'))
+    use_sim_time = context.perform_substitution(LaunchConfiguration('use_sim_time'))
 
-    description = os.path.join(get_package_share_directory("{}_description".format(robot_name))) 
-    config = os.path.join(get_package_share_directory("{}_controllers".format(robot_name))) # The controllers.yaml file will be in controllers package under config
+    bringup = os.path.join(get_package_share_directory("fr3_bringup"))
+    description = os.path.join(get_package_share_directory("fr3_description"))
+    controllers = os.path.join(get_package_share_directory("fr3_controllers"))
 
-    xacro_file = os.path.join(description, "xacro", "robot.xacro")
-    robot_description_urdf = Command(['xacro ', xacro_file, ' debug:=', debug, ' sim_ros2_control:=false']) 
-    robot_description_params = {"robot_description": robot_description_urdf,'use_sim_time': False}
+    ip_config_file = os.path.join(bringup, "config", "ip_config.yaml")
+    with open(ip_config_file) as f:
+        ip_config = yaml.safe_load(f)
 
-    low_level_controller_params = os.path.join(config, "config", "low_level_controllers.yaml")
+    if (set(ip_config.keys()) == {""}):
+        raise Exception("Empty IP addresses given")
 
-# Check franka.launch.py to add stuff here accordingly  
-# Main controller manager node
+    xacro_file = os.path.join(description, "robots", "fr3", "fr3.urdf.xacro")
+    robot_description_config = xacro.process_file(
+        xacro_file,
+        mappings={
+            'hand': load_gripper_val,
+            'ros2_control': ros2_control_val,
+            'gazebo': 'false',
+            'ee_id': ee_id_val,
+            'use_fake_hardware': use_fake_hardware,
+            'fake_sensor_commands': use_fake_hardware,
+            'left_robot_ip': ip_config["left_robot_ip"],
+            'right_robot_ip': ip_config["right_robot_ip"] 
+        }
+    )
+
+    print(robot_description_config)
+    robot_description_params = {"robot_description": robot_description_config.toxml(),'use_sim_time': (use_sim_time == 'true')}
+
+    low_level_controller_params = os.path.join(controllers, "config", "low_level_controllers.yaml")
+
+    # Main controller manager node
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
@@ -53,11 +76,10 @@ def launch_setup(context, *args, **kwargs):
         output={
             "stdout": "screen",
             "stderr": "screen",
-        },
-        # # prefix="chrt -rr 99",
+        }
     )
     
-# RSP node for tf's
+    # RSP node for tf's
     node_robot_state_publisher = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -65,8 +87,7 @@ def launch_setup(context, *args, **kwargs):
         parameters=[robot_description_params],
     )
 
-# Load controllers, make sure to check with franka_ros2 core packages to see what all params and args are there, and also with what chanegs we have made in description
-
+    # Load controllers, make sure to check with franka_ros2 core packages to see what all params and args are there, and also with what chanegs we have made in description
     load_joint_state_controller = ExecuteProcess(
         cmd=[
             "ros2",
@@ -79,11 +100,24 @@ def launch_setup(context, *args, **kwargs):
         output="screen",
     )
 
+    # rviz
+    rviz_file = os.path.join(bringup, "config", "bringup.rviz")
+    rviz_node = Node(
+        package="rviz2",
+        executable="rviz2",
+        name="rviz2",
+        parameters=[
+            robot_description_params
+        ],
+        arguments=['--display-config', rviz_file]
+    )
+
 
     return [
+            node_robot_state_publisher,
             control_node,
             load_joint_state_controller,
-            node_robot_state_publisher,
+            rviz_node
         ]
 
 def generate_launch_description():
@@ -91,15 +125,42 @@ def generate_launch_description():
     declared_arguments = []
 
     declared_arguments.append(
-        DeclareLaunchArgument(name='robot_name', 
-                              default_value='fr3',
-                              description='Give The Robot Name',
+        DeclareLaunchArgument(name='ros2_control', 
+                              default_value='true',
+                              description='Whether to enable ros2 controls',
                             )
     )
+    
+    declared_arguments.append(
+        DeclareLaunchArgument(name='load_gripper',
+                              default_value='false',
+                              description='Whether gripper is present on the robot'
+                            )
+
+    )
+
+
+    declared_arguments.append(
+        DeclareLaunchArgument(name='use_fake_hardware',
+                              default_value='false',
+                              description='Whether a mock hardware is being used'
+                            )
+
+    )
+
 
     declared_arguments.append(
         DeclareLaunchArgument(name='use_sim_time',
-                              default_value = 'false',
+                              default_value='false',
+                            )
+
+    )
+
+
+    declared_arguments.append(
+        DeclareLaunchArgument(name='ee_id',
+                              default_value='franka_hand',
+                              description='Gripper type'
                             )
 
     )
