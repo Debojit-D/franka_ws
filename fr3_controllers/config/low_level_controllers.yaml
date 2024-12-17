@@ -14,11 +14,11 @@ controller_manager:
 joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
-    gazebo: true
+    gazebo: false
   
 joint_impedance_controller:
   ros__parameters:
-    arm_id: "fr3_right"
+    arm_id: "fr3_left"
     k_gains:
       - 24.0
       - 24.0

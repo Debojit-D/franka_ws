@@ -22,14 +22,13 @@
   <xacro:arg name="ros2_control" default="false" />
 
   <!-- IP address or hostname of the robot" -->
-  <xacro:arg name="left_robot_ip" default="" />
-  <xacro:arg name="right_robot_ip" default="" />
+  <xacro:arg name="left_robot_ip" default="192.168.1.11" />
+  <xacro:arg name="right_robot_ip" default="fake" />
 
   <!-- Should a fake hardware be used? -->
-  <xacro:arg name="use_fake_hardware" default="false" />
+  <!-- <xacro:arg name="use_fake_hardware" default="false" />
 
-  <!-- Should fake sensors be used? -->
-  <xacro:arg name="fake_sensor_commands" default="false" />
+  <xacro:arg name="fake_sensor_commands" default="false" /> -->
 
   <!-- Should the robot be spawned in Gazebo?" -->
   <xacro:arg name="gazebo" default="false" />
@@ -95,8 +94,8 @@
                         with_sc="$(arg with_sc)"
                         ros2_control="$(arg ros2_control)"
                         robot_ip="$(arg left_robot_ip)"
-                        use_fake_hardware="$(arg use_fake_hardware)"
-                        fake_sensor_commands="$(arg fake_sensor_commands)"
+                        use_fake_hardware="${has_left == 'fake'}"
+                        fake_sensor_commands="${has_left == 'fake'}"
                         gazebo_effort="$(arg gazebo_effort)">
     </xacro:franka_robot>
   </xacro:unless>
@@ -113,8 +112,8 @@
                         with_sc="$(arg with_sc)"
                         ros2_control="$(arg ros2_control)"
                         robot_ip="$(arg right_robot_ip)"
-                        use_fake_hardware="$(arg use_fake_hardware)"
-                        fake_sensor_commands="$(arg fake_sensor_commands)"
+                        use_fake_hardware="${has_right == 'fake'}"
+                        fake_sensor_commands="${has_right == 'fake'}"
                         gazebo_effort="$(arg gazebo_effort)">
     </xacro:franka_robot>
   </xacro:unless>

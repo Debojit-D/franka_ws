@@ -15,70 +15,79 @@
 # Main h/w launch bringup of franka controllers (Low level and harwdare interface, should take care of bimanula configuration as well and IP's etc)
 
 import os
+
 import xacro
 import yaml
 from ament_index_python.packages import get_package_share_directory
-
 from launch import LaunchDescription
-from launch.substitutions import LaunchConfiguration, Command, PathJoinSubstitution
-from launch.actions import ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler, OpaqueFunction, DeclareLaunchArgument
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    RegisterEventHandler,
+)
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch_ros.substitutions import FindPackageShare
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+
 
 def launch_setup(context, *args, **kwargs):
 
-    # Read Arguments here 
-    debug = context.perform_substitution(LaunchConfiguration('debug')) 
-    ros2_control_val = context.perform_substitution(LaunchConfiguration('ros2_control'))
-    load_gripper_val = context.perform_substitution(LaunchConfiguration('load_gripper'))
-    ee_id_val = context.perform_substitution(LaunchConfiguration('ee_id'))
-    use_fake_hardware = context.perform_substitution(LaunchConfiguration('use_fake_hardware'))
-    use_sim_time = context.perform_substitution(LaunchConfiguration('use_sim_time'))
+    # Read Arguments here
+    # debug = context.perform_substitution(LaunchConfiguration("debug"))
+    ros2_control_val = context.perform_substitution(LaunchConfiguration("ros2_control"))
+    load_gripper_val = context.perform_substitution(LaunchConfiguration("load_gripper"))
+    ee_id_val = context.perform_substitution(LaunchConfiguration("ee_id"))
+    use_sim_time = context.perform_substitution(LaunchConfiguration("use_sim_time"))
 
     bringup = os.path.join(get_package_share_directory("fr3_bringup"))
     description = os.path.join(get_package_share_directory("fr3_description"))
     controllers = os.path.join(get_package_share_directory("fr3_controllers"))
 
-    ip_config_file = os.path.join(bringup, "config", "ip_config.yaml")
-    with open(ip_config_file) as f:
-        ip_config = yaml.safe_load(f)
+    # ip_config_file = os.path.join(bringup, "config", "ip_config.yaml")
+    # with open(ip_config_file) as f:
+    #     ip_config = yaml.safe_load(f)
 
-    if (set(ip_config.keys()) == {""}):
-        raise Exception("Empty IP addresses given")
+    # if set(ip_config.keys()) == {""}:
+    #     raise Exception("Empty IP addresses given")
 
     xacro_file = os.path.join(description, "robots", "fr3", "fr3.urdf.xacro")
     robot_description_config = xacro.process_file(
         xacro_file,
         mappings={
-            'hand': load_gripper_val,
-            'ros2_control': ros2_control_val,
-            'gazebo': 'false',
-            'ee_id': ee_id_val,
-            'use_fake_hardware': use_fake_hardware,
-            'fake_sensor_commands': use_fake_hardware,
-            'left_robot_ip': ip_config["left_robot_ip"],
-            'right_robot_ip': ip_config["right_robot_ip"] 
-        }
+            "hand": load_gripper_val,
+            "ros2_control": ros2_control_val,
+            "gazebo": "false",
+            "ee_id": ee_id_val,
+            # "left_robot_ip": ip_config["left_robot_ip"],
+            # "right_robot_ip": ip_config["right_robot_ip"],
+        },
     )
 
     print(robot_description_config)
-    robot_description_params = {"robot_description": robot_description_config.toxml(),'use_sim_time': (use_sim_time == 'true')}
+    robot_description_params = {
+        "robot_description": robot_description_config.toxml(),
+        "use_sim_time": (use_sim_time == "true"),
+    }
 
-    low_level_controller_params = os.path.join(controllers, "config", "low_level_controllers.yaml")
+    low_level_controller_params = os.path.join(
+        controllers, "config", "low_level_controllers.yaml"
+    )
 
     # Main controller manager node
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters = [robot_description_params, low_level_controller_params],
+        parameters=[robot_description_params, low_level_controller_params],
         output={
             "stdout": "screen",
             "stderr": "screen",
-        }
+        },
     )
-    
+
     # RSP node for tf's
     node_robot_state_publisher = Node(
         package="robot_state_publisher",
@@ -106,70 +115,67 @@ def launch_setup(context, *args, **kwargs):
         package="rviz2",
         executable="rviz2",
         name="rviz2",
-        parameters=[
-            robot_description_params
-        ],
-        arguments=['--display-config', rviz_file]
+        parameters=[robot_description_params],
+        arguments=["--display-config", rviz_file],
     )
 
-
     return [
-            node_robot_state_publisher,
-            control_node,
-            load_joint_state_controller,
-            rviz_node
-        ]
+        node_robot_state_publisher,
+        control_node,
+        load_joint_state_controller,
+        rviz_node,
+    ]
+
 
 def generate_launch_description():
-    
+
     declared_arguments = []
 
     declared_arguments.append(
-        DeclareLaunchArgument(name='ros2_control', 
-                              default_value='true',
-                              description='Whether to enable ros2 controls',
-                            )
+        DeclareLaunchArgument(
+            name="ros2_control",
+            default_value="true",
+            description="Whether to enable ros2 controls",
+        )
     )
-    
-    declared_arguments.append(
-        DeclareLaunchArgument(name='load_gripper',
-                              default_value='false',
-                              description='Whether gripper is present on the robot'
-                            )
-
-    )
-
 
     declared_arguments.append(
-        DeclareLaunchArgument(name='use_fake_hardware',
-                              default_value='false',
-                              description='Whether a mock hardware is being used'
-                            )
-
+        DeclareLaunchArgument(
+            name="load_gripper",
+            default_value="false",
+            description="Whether gripper is present on the robot",
+        )
     )
 
+    # declared_arguments.append(
+    #     DeclareLaunchArgument(name='use_fake_hardware',
+    #                           default_value='false',
+    #                           description='Whether a mock hardware is being used'
+    #                         )
+
+    # )
 
     declared_arguments.append(
-        DeclareLaunchArgument(name='use_sim_time',
-                              default_value='false',
-                            )
-
+        DeclareLaunchArgument(
+            name="use_sim_time",
+            default_value="false",
+        )
     )
-
 
     declared_arguments.append(
-        DeclareLaunchArgument(name='ee_id',
-                              default_value='franka_hand',
-                              description='Gripper type'
-                            )
+        DeclareLaunchArgument(
+            name="ee_id", default_value="franka_hand", description="Gripper type"
+        )
+    )
 
-    )
-  
     declared_arguments.append(
-        DeclareLaunchArgument(name='debug', 
-                              default_value='false',
-                              description='Do you want to hang the robot in air? choices: true or false',
-                            )
+        DeclareLaunchArgument(
+            name="debug",
+            default_value="false",
+            description="Do you want to hang the robot in air? choices: true or false",
+        )
     )
-   
-    return LaunchDescription(declared_arguments + [OpaqueFunction(function=launch_setup)])
+
+    return LaunchDescription(
+        declared_arguments + [OpaqueFunction(function=launch_setup)]
+    )
