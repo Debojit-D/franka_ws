@@ -11,6 +11,9 @@ controller_manager:
     joint_state_broadcaster:
       type: "joint_state_broadcaster/JointStateBroadcaster"
 
+    joint_impedance_freeze_controller:
+      type: "fr3_controllers/JointImpedanceFreezeController"
+
 joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
@@ -35,4 +38,8 @@ joint_impedance_controller:
       - 1.0
       - 1.0
       - 0.5
+
+joint_impedance_freeze_controller:
+  ros__paramaters:
+    arm_id: "fr3_left"
 
