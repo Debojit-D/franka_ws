@@ -21,7 +21,7 @@ In your Home directory,
 mkdir -p franka_ros2_ws/src
 cd franka_ros2_ws/src
 
-git clone https://github.com/NavIQLabs/fr3_ros2.git -b dev --recursive ./
+git clone https://github.com/NavIQLabs/fr3_ros2.git -b dev --recursive 
 ```
 
 Then to update the dependencies, run:
@@ -35,6 +35,13 @@ rosdep install --from-paths src -y --ignore-src
 ```
 
 After dependencies are installed, make sure you have base env (no conda and franka_ros2 core packages installation is followed (https://github.com/frankaemika/franka_ros2/blob/humble/README.md)):
+
+We also need teleop_core as its a core dependency of fr3_ros2
+
+```
+cd src 
+git clone -b dev https://github.com/NavIQLabs/teleoperation_core.git
+cd ..
 
 ```
  colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release 
