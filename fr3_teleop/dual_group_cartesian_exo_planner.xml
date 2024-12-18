@@ -1,0 +1,5 @@
+<library path="dual_group_cartesian_exo_planner">
+  <class type="fr3_teleop::DualGroupCartesianExoPlanner" base_class_type="teleop_core::TeleopPlanner">
+    <description>A dual group cartesian exo planner.</description>
+  </class>
+</library>

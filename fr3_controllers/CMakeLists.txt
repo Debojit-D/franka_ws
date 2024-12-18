@@ -85,7 +85,7 @@ ament_export_dependencies(
 )
 
 install(DIRECTORY
-  config launch
+  config 
   DESTINATION share/${PROJECT_NAME}
 )
 ament_package()
