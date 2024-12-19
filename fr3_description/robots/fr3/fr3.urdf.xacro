@@ -22,8 +22,8 @@
   <xacro:arg name="ros2_control" default="false" />
 
   <!-- IP address or hostname of the robot" -->
-  <xacro:arg name="left_robot_ip" default="192.168.1.11" />
-  <xacro:arg name="right_robot_ip" default="fake" />
+  <xacro:arg name="left_robot_ip" default="fake" />
+  <xacro:arg name="right_robot_ip" default="192.168.1.12" />
 
   <!-- Should a fake hardware be used? -->
   <!-- <xacro:arg name="use_fake_hardware" default="false" />
@@ -47,7 +47,7 @@
       <joint name="base_to_left" type="fixed">
         <parent link="base"/>
         <child link="$(arg left_arm_id)_base"/>
-        <origin xyz="0 0.2 0" xpy="0 0 0"/>
+        <origin xyz="0 0.5 0" rpy="0 0 -1.57"/>
       </joint>
     </xacro:unless>
 
@@ -55,7 +55,7 @@
       <joint name="base_to_right" type="fixed">
         <parent link="base"/>
         <child link="$(arg right_arm_id)_base"/>
-        <origin xyz="0 -0.2 0" xpy="0 0 0"/>
+        <origin xyz="0 -0.5 0" rpy="0 0 1.57"/>
       </joint>
     </xacro:unless>
 

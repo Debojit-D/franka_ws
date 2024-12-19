@@ -97,14 +97,26 @@ def launch_setup(context, *args, **kwargs):
     )
 
     # Load controllers, make sure to check with franka_ros2 core packages to see what all params and args are there, and also with what chanegs we have made in description
-    load_joint_state_controller = ExecuteProcess(
+    load_left_joint_state_controller = ExecuteProcess(
         cmd=[
             "ros2",
             "control",
             "load_controller",
             "--set-state",
             "active",
-            "joint_state_broadcaster",
+            "left_joint_state_broadcaster",
+        ],
+        output="screen",
+    )
+
+    load_right_joint_state_controller = ExecuteProcess(
+        cmd=[
+            "ros2",
+            "control",
+            "load_controller",
+            "--set-state",
+            "active",
+            "right_joint_state_broadcaster",
         ],
         output="screen",
     )
@@ -122,7 +134,8 @@ def launch_setup(context, *args, **kwargs):
     return [
         node_robot_state_publisher,
         control_node,
-        load_joint_state_controller,
+        load_left_joint_state_controller,
+        load_right_joint_state_controller,
         rviz_node,
     ]
 
