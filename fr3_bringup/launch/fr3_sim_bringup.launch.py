@@ -117,9 +117,15 @@ def prepare_launch_description():
              arguments=['--display-config', rviz_file, '-f', 'world'],
     )
 
-    load_joint_state_broadcaster = ExecuteProcess(
+    load_left_joint_state_broadcaster = ExecuteProcess(
         cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
-                'joint_state_broadcaster'],
+                'left_joint_state_broadcaster'],
+        output='screen'
+    )
+
+    load_right_joint_state_broadcaster = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'right_joint_state_broadcaster'],
         output='screen'
     )
 
@@ -133,7 +139,13 @@ def prepare_launch_description():
         RegisterEventHandler(
                 event_handler=OnProcessExit(
                     target_action=spawn,
-                    on_exit=[load_joint_state_broadcaster],
+                    on_exit=[load_left_joint_state_broadcaster],
+                )
+        ),
+        RegisterEventHandler(
+                event_handler=OnProcessExit(
+                    target_action=spawn,
+                    on_exit=[load_right_joint_state_broadcaster],
                 )
         ),
         Node(

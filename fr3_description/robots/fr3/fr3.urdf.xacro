@@ -122,7 +122,7 @@
   <xacro:if value="$(arg gazebo)">
     <gazebo>
       <plugin filename="franka_ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
-        <parameters>$(find fr3_gazebo)/config/franka_gazebo_controllers.yaml</parameters>
+        <parameters>$(find fr3_controllers)/config/low_level_controllers.yaml</parameters>
       </plugin>
     </gazebo>
   </xacro:if>

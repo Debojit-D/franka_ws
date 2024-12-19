@@ -40,17 +40,24 @@ JointImpedanceFreezeController::state_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
   for (int i = 1; i <= num_joints; ++i) {
-    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/effort");
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/position");
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
   }
   return config;
 }
 
 controller_interface::return_type JointImpedanceFreezeController::update(
     const rclcpp::Time& /*time*/,
-    const rclcpp::Duration& /*period*/) {
-  
+    const rclcpp::Duration& period) {
+  Vector7d q_goal = q_;
+  elapsed_time_ = elapsed_time_ + period.seconds();
+
+  const double kAlpha = 0.99;
+  dq_filtered_ = (1 - kAlpha) * dq_filtered_ + kAlpha * dq_;
+  Vector7d tau_d_calculated =
+      k_gains_.cwiseProduct(q_goal - q_) + d_gains_.cwiseProduct(-dq_filtered_);
   for (int i = 0; i < num_joints; ++i) {
-    command_interfaces_[i].set_value(initial_q_(i));
+    command_interfaces_[i].set_value(tau_d_calculated(i));
   }
   return controller_interface::return_type::OK;
 }
@@ -94,6 +101,7 @@ CallbackReturn JointImpedanceFreezeController::on_configure(
     d_gains_(i) = d_gains.at(i);
     k_gains_(i) = k_gains.at(i);
   }
+  dq_filtered_.setZero();
 
   auto parameters_client =
       std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
@@ -113,6 +121,7 @@ CallbackReturn JointImpedanceFreezeController::on_configure(
 CallbackReturn JointImpedanceFreezeController::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   updateJointStates();
+  dq_filtered_.setZero();
   elapsed_time_ = 0.0;
 
   return CallbackReturn::SUCCESS;
@@ -120,9 +129,14 @@ CallbackReturn JointImpedanceFreezeController::on_activate(
 
 void JointImpedanceFreezeController::updateJointStates() {
   for (auto i = 0; i < num_joints; ++i) {
-    const auto& effort_interface = state_interfaces_.at(i);
-    assert(effort_interface.get_interface_name() == "effort");
-    initial_q_(i) = effort_interface.get_value();
+    const auto& position_interface = state_interfaces_.at(2 * i);
+    const auto& velocity_interface = state_interfaces_.at(2 * i + 1);
+
+    assert(position_interface.get_interface_name() == "position");
+    assert(velocity_interface.get_interface_name() == "velocity");
+
+    q_(i) = position_interface.get_value();
+    dq_(i) = velocity_interface.get_value();
   }
 }
 

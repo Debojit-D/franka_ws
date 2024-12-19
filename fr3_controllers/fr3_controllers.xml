@@ -11,8 +11,8 @@
             The joint position controller moves in a periodic movement.
         </description>
     </class>
-    <class name="fr3_controllers/JointImpedanceFreezecontroller"
-           type="fr3_controllers::JointImpedanceFreezecontroller" base_class_type="controller_interface::ControllerInterface">
+    <class name="fr3_controllers/JointImpedanceFreezeController"
+           type="fr3_controllers::JointImpedanceFreezeController" base_class_type="controller_interface::ControllerInterface">
         <description>
             The joint impedance freeze controller sends torqe values to hold the robot.
         </description>
