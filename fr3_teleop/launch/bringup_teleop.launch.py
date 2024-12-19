@@ -15,7 +15,7 @@ def generate_launch_description():
         default_value=os.path.join(
             get_package_share_directory('fr3_teleop'),
             'config',
-            'franka_exo_teleop.yaml'
+            'franka_meta_teleop.yaml'
         ),
         description='Path to the YAML configuration file'
     )

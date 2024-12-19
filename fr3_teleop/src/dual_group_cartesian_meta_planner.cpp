@@ -63,11 +63,12 @@ void DualGroupCartesianMetaPlanner::updateArmState(const std::optional<Eigen::Is
 
     // Calculate the scale factor
     double scale_factor = robot_arm_length / human_arm_length;
+    // std::cout<<cartesian_state<<std::endl;
 
     // Scale the wrist pose
-    cartesian_state.translation() *= scale_factor;
-    cartesian_state.translation().z() = cartesian_state.translation().z()+0.6 ;//- 0.4;
-    cartesian_state.translation().x() = cartesian_state.translation().x() + 0.2;
+    // cartesian_state.translation() *= scale_factor;
+    // cartesian_state.translation().z() = cartesian_state.translation().z()+1 ;//- 0.4;
+    // cartesian_state.translation().x() = cartesian_state.translation().x();
 
 
     if (group_name == "left_arm") {
@@ -82,9 +83,13 @@ void DualGroupCartesianMetaPlanner::updateArmState(const std::optional<Eigen::Is
         // cartesian_state.translation().z() = 0.3;
         // time += dt;
     }
-   else if (group_name == "right_arm") {
+   if (group_name == "right_arm") {
         std::cout << "Right arm" << std::endl;
         std::cout << "Wrist pose: " << wrist_pose.value().translation().x() << ", " << wrist_pose.value().translation().y() << ", " << wrist_pose.value().translation().z() << std::endl;
+        // cartesian_state.translation().x() = wrist_pose.position.x;
+        // cartesian_state.translation().y() = wrist_pose.position.y;
+        // cartesian_state.translation().y() = wrist_pose.position.z
+
         // Vary the cartesian_state with a sine function based on dt
         // static double time = 0.0;
         // double sine_variation = 0.1 * std::sin(2 * M_PI * 0.7 * time);
