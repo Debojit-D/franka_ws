@@ -1,14 +1,14 @@
 #include "fr3_teleop/dual_group_joint_exo_planner.hpp"
 #include <iostream>
 
-namespace teleop_core {
+namespace fr3_teleop {
 
-void DualGroupJointMetaPlanner::configure(const TeleopPlannerConfig& config) {
+void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
     TeleopPlanner::configure(config);
 
 }
 
-void DualGroupJointMetaPlanner::init() {
+void DualGroupJointExoPlanner::init() {
     // Initialization logic can be added here if needed
 
     // hardcore values for now
@@ -20,7 +20,7 @@ void DualGroupJointMetaPlanner::init() {
 
 }
 
-void DualGroupJointMetaPlanner::initializeSolvers(ArmSolvers& arm) {
+void DualGroupJointExoPlanner::initializeSolvers(ArmSolvers& arm) {
     // Create solvers for forward and inverse kinematics
     arm.fk_solver = std::make_unique<KDL::ChainFkSolverPos_recursive>(arm.chain);
     arm.ik_vel_solver = std::make_unique<KDL::ChainIkSolverVel_pinv>(arm.chain);
@@ -33,7 +33,7 @@ void DualGroupJointMetaPlanner::initializeSolvers(ArmSolvers& arm) {
     );
 }
 
-bool DualGroupJointMetaPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result) {
+bool DualGroupJointExoPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result) {
     KDL::JntArray joint_seed(arm.chain.getNrOfJoints());
     // Initialize seed with zeros or current joint positions
     for (unsigned int i = 0; i < arm.chain.getNrOfJoints(); i++) {
@@ -43,7 +43,7 @@ bool DualGroupJointMetaPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame&
     return arm.ik_solver->CartToJnt(joint_seed, target_pose, result) >= 0;
 }
 
-void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::string, void*>& planned_states, double dt, int sequence_number) {
+void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::string, void*>& planned_states, double dt, int sequence_number) {
     
     if (!left_arm_.ik_solver || !right_arm_.ik_solver) {
         return;
@@ -89,4 +89,4 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
 } // namespace teleop_core
 
 #include "pluginlib/class_list_macros.hpp"
-PLUGINLIB_EXPORT_CLASS(teleop_core::DualGroupJointMetaPlanner, teleop_core::TeleopPlanner)
+PLUGINLIB_EXPORT_CLASS(fr3_teleop::DualGroupJointExoPlanner, teleop_core::TeleopPlanner)

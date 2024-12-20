@@ -119,6 +119,7 @@ ament_export_libraries(
 
 pluginlib_export_plugin_description_file(teleop_core dual_group_cartesian_exo_planner.xml)
 pluginlib_export_plugin_description_file(teleop_core dual_group_cartesian_meta_planner.xml)
+pluginlib_export_plugin_description_file(teleop_core dual_group_joint_exo_planner.xml)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

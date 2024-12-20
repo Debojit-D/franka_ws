@@ -20,13 +20,14 @@
 #include <urdf/model.h>
 #include <rmw/qos_profiles.h>
 #include <memory>
+using namespace teleop_core;
 
-namespace teleop_core {
+namespace fr3_teleop {
 
-class DualGroupJointMetaPlanner : public TeleopPlanner {
+class DualGroupJointExoPlanner : public teleop_core::TeleopPlanner {
 public:
-    DualGroupJointMetaPlanner() = default;
-    virtual ~DualGroupJointMetaPlanner() = default;
+    DualGroupJointExoPlanner() = default;
+    virtual ~DualGroupJointExoPlanner() = default;
 
     void configure(const TeleopPlannerConfig& config) override;
     void init() override;

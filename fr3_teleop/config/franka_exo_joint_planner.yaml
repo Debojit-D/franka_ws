@@ -9,14 +9,14 @@ teleop_supervisor_node:
 
     planners:
       - name: "exo_cartesian_planner"
-        type: "fr3_teleop::DualGroupJointPlanner"
+        type: "fr3_teleop::DualGroupJointExoPlanner"
         planning_groups: ["left_arm", "right_arm"]
     
 
     planning_groups:
       - group_name: "left_arm"
         group_type: "joint"
-        group_joint_name: 
+        group_joint_names: 
           - fr3_left_joint1
           - fr3_left_joint2
           - fr3_left_joint3
@@ -27,7 +27,7 @@ teleop_supervisor_node:
 
       - group_name: "right_arm"
         group_type: "joint"
-        group_joint_name: 
+        group_joint_names: 
           - fr3_right_joint1
           - fr3_right_joint2
           - fr3_right_joint3
