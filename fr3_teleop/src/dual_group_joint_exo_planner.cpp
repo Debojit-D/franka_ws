@@ -6,17 +6,24 @@ namespace fr3_teleop {
 void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
     TeleopPlanner::configure(config);
 
-}
-
-void DualGroupJointExoPlanner::init() {
-    // Initialization logic can be added here if needed
-
     // hardcore values for now
-    left_arm_id_ = "fr3_left";
-    right_arm_id_ = "fr3_right";
     base_frame_ = "world";
     left_ee_frame_ = "fr3_left_link8";
     right_ee_frame_ = "fr3_right_link8";
+
+    if (!rclcpp::ok()) {
+        rclcpp::init(0, nullptr);
+    }
+    node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
+    robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/robot_description",  
+        rclcpp::QoS(rclcpp::KeepLast(1))
+            .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
+        std::bind(&DualGroupJointExoPlanner::robotDescriptionCallback, this, std::placeholders::_1)
+    );
+}
+
+void DualGroupJointExoPlanner::init() {
 
 }
 
@@ -44,8 +51,11 @@ bool DualGroupJointExoPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame& 
 }
 
 void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::string, void*>& planned_states, double dt, int sequence_number) {
-    
+
+    rclcpp::spin_some(node_);
+
     if (!left_arm_.ik_solver || !right_arm_.ik_solver) {
+        std::cout << "Waiting to initialize ik solvers" << std::endl;
         return;
     }
 
@@ -72,6 +82,9 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         auto *left_joint_state = static_cast<std::vector<double>*>(planned_states["left_arm"]);
         auto *right_joint_state = static_cast<std::vector<double>*>(planned_states["right_arm"]);
 
+        left_joint_state->clear();
+        right_joint_state->clear();
+
         for (int i = 0; i < left_result.rows(); ++i) {
             left_joint_state->push_back(left_result(i));
         }
@@ -81,12 +94,44 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         }
     }else {
         std::cout << "IK failed" << std::endl;
-        // RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1, "Failed to solve IK");
     }
 
 }
 
-} // namespace teleop_core
+void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
+
+    // Parse URDF and create KDL tree
+    urdf::Model urdf_model;
+    if (!urdf_model.initString(msg->data)) {
+        std::cerr << "Failed to parse URDF" << std::endl;
+        return;
+    }
+
+    KDL::Tree kdl_tree;
+    if (!kdl_parser::treeFromUrdfModel(urdf_model, kdl_tree)) {
+        std::cerr << "Failed to construct KDL tree" << std::endl;
+        return;
+    }
+
+    // Extract chains for both arms using the parameters
+    if (!kdl_tree.getChain(base_frame_, left_ee_frame_, left_arm_.chain)) {
+        std::cerr << "Failed to get left arm chain from " << base_frame_ << " to " << left_ee_frame_ << std::endl;
+        return;
+    }
+    if (!kdl_tree.getChain(base_frame_, right_ee_frame_, right_arm_.chain)) {
+        std::cerr << "Failed to get right arm chain from " << base_frame_ << " to " << right_ee_frame_ << std::endl;
+        return;
+    }
+
+    // Initialize solvers for both arms
+    initializeSolvers(left_arm_);
+    initializeSolvers(right_arm_);
+
+    std::cout << "Successfully initialized IK solvers for both arms" << std::endl;
+}
+
+
+}
 
 #include "pluginlib/class_list_macros.hpp"
 PLUGINLIB_EXPORT_CLASS(fr3_teleop::DualGroupJointExoPlanner, teleop_core::TeleopPlanner)

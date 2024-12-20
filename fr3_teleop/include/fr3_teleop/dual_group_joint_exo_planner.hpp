@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <rclcpp/rclcpp.hpp>
 #include <cmath>  
 #include <chrono>
 #include <kdl/chain.hpp>
@@ -20,6 +21,8 @@
 #include <urdf/model.h>
 #include <rmw/qos_profiles.h>
 #include <memory>
+#include <std_msgs/msg/string.hpp>
+
 using namespace teleop_core;
 
 namespace fr3_teleop {
@@ -52,8 +55,13 @@ private:
     ArmSolvers left_arm_;
     ArmSolvers right_arm_;
 
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_sub_;
+    std::string robot_description_;
+    rclcpp::Node::SharedPtr node_;
+
     void initializeSolvers(ArmSolvers& arm);
     bool solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result);
+    void robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg);
 };
 
 } // namespace teleop_core

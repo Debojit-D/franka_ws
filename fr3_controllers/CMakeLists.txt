@@ -26,7 +26,7 @@ find_package(franka_semantic_components REQUIRED)
 find_package(moveit_core REQUIRED)
 find_package(moveit_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
-
+find_package(teleop_interfaces REQUIRED)
 
 add_library(
         ${PROJECT_NAME}
@@ -56,6 +56,7 @@ ament_target_dependencies(
         moveit_core
         moveit_msgs
         trajectory_msgs
+        teleop_interfaces
 )
 
 pluginlib_export_plugin_description_file(
