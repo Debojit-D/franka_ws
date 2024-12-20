@@ -30,6 +30,7 @@ void DualGroupCartesianExoPlanner::configure(const TeleopPlannerConfig& config) 
 
     // Compute workspace scaling and offset
     control_scale_ = robot_radius_ / human_radius_;
+    std::cout<<control_scale_<<std::endl;
     workspace_offset_ = robot_center_ - control_scale_ * human_center_;
 
     std::cout << "DualGroupCartesianExoPlanner configured successfully with " << cartesian_group_count << " cartesian groups." << std::endl;
@@ -53,6 +54,7 @@ void DualGroupCartesianExoPlanner::update(const TeleopData& data, std::map<std::
         }
 
         if (group.group_name == "left_arm") {
+            // std::cout<<data.left_wrist_pose.value().translation()<<std::endl;
             updateArmState(data.left_wrist_pose, *cartesian_state, dt,"left_arm");
         } else if (group.group_name == "right_arm") {
             updateArmState(data.right_wrist_pose, *cartesian_state, dt,"right_arm");
@@ -74,21 +76,25 @@ void DualGroupCartesianExoPlanner::updateArmState(
     std::string group_name) {
 
     if (wrist_pose.has_value()) {
+        // std::cout<<wrist_pose.value().translation()<<std::endl;
         // Map human workspace to robot workspace
         Eigen::Vector3d human_position = wrist_pose.value().translation();
+        std::cout<<human_position<<std::endl;
         Eigen::Vector3d mapped_position = human_position * control_scale_ + workspace_offset_;
-
-        // Ensure position is within robot's limits
-        Eigen::Vector3d limited_position = mapped_position.cwiseMin(robot_center_ + Eigen::Vector3d::Constant(robot_radius_))
-                                                    .cwiseMax(robot_center_ - Eigen::Vector3d::Constant(robot_radius_));
-
+        std::cout<<mapped_position<<std::endl;
+        // Ensure position is within robot's limits -- add in logic for this
+  
+        // std::cout<<limited_position<<std::endl;
         // Update translation with the limited position
-        cartesian_state.translation() = limited_position;
+        cartesian_state.translation() = mapped_position;
 
         // Map and update rotation
         Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
         Eigen::Matrix3d limited_orientation = human_orientation; // Add safety checks here if needed
         cartesian_state.linear() = limited_orientation;
+        cartesian_state.translation().z()-=0.8;
+
+        std::cout<<"Planned states"<<cartesian_state.translation().x()<<" , "<<cartesian_state.translation().y()<<" , "<<cartesian_state.translation().z()<<std::endl;
 
     } else {
         std::cerr << "Warning: Wrist pose not available for group: " << group_name << std::endl;
