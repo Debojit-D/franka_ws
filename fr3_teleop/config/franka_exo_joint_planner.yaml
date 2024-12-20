@@ -1,0 +1,38 @@
+teleop_supervisor_node:
+  ros__parameters:
+    teleop_interface:
+      - rod_name: "exo"
+        controllable_frames: ["left", "right"]
+        is_head_controllable: false
+        is_torso_controllable: false
+        gripper_type: "simple_gripper"
+
+    planners:
+      - name: "exo_cartesian_planner"
+        type: "fr3_teleop::DualGroupJointPlanner"
+        planning_groups: ["left_arm", "right_arm"]
+    
+
+    planning_groups:
+      - group_name: "left_arm"
+        group_type: "joint"
+        group_joint_name: 
+          - fr3_left_joint1
+          - fr3_left_joint2
+          - fr3_left_joint3
+          - fr3_left_joint4
+          - fr3_left_joint5
+          - fr3_left_joint6
+          - fr3_left_joint7
+
+      - group_name: "right_arm"
+        group_type: "joint"
+        group_joint_name: 
+          - fr3_right_joint1
+          - fr3_right_joint2
+          - fr3_right_joint3
+          - fr3_right_joint4
+          - fr3_right_joint5
+          - fr3_right_joint6
+          - fr3_right_joint7
+      

@@ -11,4 +11,22 @@
             The joint position controller moves in a periodic movement.
         </description>
     </class>
+    <class name="fr3_controllers/JointImpedanceFreezeController"
+           type="fr3_controllers::JointImpedanceFreezeController" base_class_type="controller_interface::ControllerInterface">
+        <description>
+            The joint impedance freeze controller sends torqe values to hold the robot.
+        </description>
+    </class>
+    <class name="fr3_controllers/GripperController"
+           type="fr3_controllers::GripperController" base_class_type="controller_interface::ControllerInterface">
+        <description>
+            Calls the action service to move the grippper.
+        </description>
+    </class>
+    <class name="fr3_controllers/HomeStateController"
+           type="fr3_controllers::HomeStateController" base_class_type="controller_interface::ControllerInterface">
+        <description>
+            Moves the robot to a user defined home state.
+        </description>
+    </class>
 </library>

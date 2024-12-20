@@ -25,12 +25,17 @@ find_package(Eigen3 REQUIRED)
 find_package(franka_semantic_components REQUIRED)
 find_package(moveit_core REQUIRED)
 find_package(moveit_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
+
 
 add_library(
         ${PROJECT_NAME}
         SHARED
         src/joint_impedance_controller.cpp
         src/joint_position_controller.cpp
+        src/joint_impedance_freeze_controller.cpp
+        src/gripper_controller.cpp
+        src/home_state_controller.cpp
 )
 
 target_include_directories(
@@ -50,6 +55,7 @@ ament_target_dependencies(
         franka_semantic_components
         moveit_core
         moveit_msgs
+        trajectory_msgs
 )
 
 pluginlib_export_plugin_description_file(

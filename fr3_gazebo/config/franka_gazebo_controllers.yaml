@@ -8,13 +8,22 @@ controller_manager:
     right_joint_position_controller:
       type: "fr3_controllers/JointPositionController"
 
+    gravity_compensation_example_controller:
+      type: "franka_example_controllers/GravityCompensationExampleController"
+
+    joint_imp_controller:
+      type: "fr3_controllers/JointImpedanceController"
+
     joint_state_broadcaster:
       type: "joint_state_broadcaster/JointStateBroadcaster"
 
-left_joint_position_controller:
+gravity_compensation_example_controller:
   ros__parameters:
     arm_id: "fr3_left"
-    gazebo: true
+
+joint_imp_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
     k_gains:
       - 24.0
       - 24.0
