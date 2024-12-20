@@ -129,6 +129,18 @@ def prepare_launch_description():
         output='screen'
     )
 
+    load_left_joint_trajectory_controller = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'left_joint_trajectory_controller'],
+        output='screen'
+    )
+
+    load_right_joint_trajectory_controller = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'right_joint_trajectory_controller'],
+        output='screen'
+    )
+
     return LaunchDescription([
         load_gripper_launch_argument,
         franka_hand_launch_argument,
@@ -144,10 +156,22 @@ def prepare_launch_description():
         ),
         RegisterEventHandler(
                 event_handler=OnProcessExit(
-                    target_action=spawn,
+                    target_action=load_left_joint_state_broadcaster,
                     on_exit=[load_right_joint_state_broadcaster],
                 )
         ),
+        # RegisterEventHandler(
+        #         event_handler=OnProcessExit(
+        #             target_action=load_right_joint_state_broadcaster,
+        #             on_exit=[load_left_joint_trajectory_controller],
+        #         )
+        # ),
+        # RegisterEventHandler(
+        #         event_handler=OnProcessExit(
+        #             target_action=load_left_joint_trajectory_controller,
+        #             on_exit=[load_right_joint_trajectory_controller],
+        #         )
+        # ),
         Node(
             package='joint_state_publisher',
             executable='joint_state_publisher',

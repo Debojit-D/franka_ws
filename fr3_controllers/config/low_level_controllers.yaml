@@ -17,6 +17,9 @@ controller_manager:
     left_joint_trajectory_controller:
       type: "joint_trajectory_controller/JointTrajectoryController"
 
+    left_home_state_controller:
+      type: "fr3_controllers/HomeStateController"
+
     right_joint_position_controller:
       type: "fr3_controllers/JointPositionController"
 
@@ -31,6 +34,9 @@ controller_manager:
 
     right_joint_trajectory_controller:
       type: "joint_trajectory_controller/JointTrajectoryController"
+
+    right_home_state_controller:
+      type: "fr3_controllers/HomeStateController"
 
 left_joint_position_controller:
   ros__parameters:
@@ -105,6 +111,7 @@ left_joint_trajectory_controller:
       - fr3_left_joint5
       - fr3_left_joint6
       - fr3_left_joint7
+
     gains:
       fr3_left_joint1: { p: 600., d: 30., i: 0., i_clamp: 1. }
       fr3_left_joint2: { p: 600., d: 30., i: 0., i_clamp: 1. }
@@ -113,6 +120,19 @@ left_joint_trajectory_controller:
       fr3_left_joint5: { p: 250., d: 10., i: 0., i_clamp: 1. }
       fr3_left_joint6: { p: 150., d: 10., i: 0., i_clamp: 1. }
       fr3_left_joint7: { p: 50., d: 5., i: 0., i_clamp: 1. }
+
+left_home_state_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
+    link_to: "left_joint_trajectory_controller"
+    home_state:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0      
 
 right_joint_position_controller:
   ros__parameters:
@@ -151,7 +171,6 @@ right_joint_state_broadcaster:
       - fr3_right_joint6
       - fr3_right_joint7
 
-
 right_joint_impedance_freeze_controller:
   ros__parameters:
     arm_id: "fr3_right"
@@ -187,6 +206,7 @@ right_joint_trajectory_controller:
       - fr3_right_joint5
       - fr3_right_joint6
       - fr3_right_joint7
+    
     gains:
       fr3_right_joint1: { p: 600., d: 30., i: 0., i_clamp: 1. }
       fr3_right_joint2: { p: 600., d: 30., i: 0., i_clamp: 1. }
@@ -195,3 +215,16 @@ right_joint_trajectory_controller:
       fr3_right_joint5: { p: 250., d: 10., i: 0., i_clamp: 1. }
       fr3_right_joint6: { p: 150., d: 10., i: 0., i_clamp: 1. }
       fr3_right_joint7: { p: 50., d: 5., i: 0., i_clamp: 1. }
+
+right_home_state_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    link_to: "right_joint_trajectory_controller"
+    home_state:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0 
