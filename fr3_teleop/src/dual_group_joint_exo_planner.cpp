@@ -6,14 +6,24 @@ namespace fr3_teleop {
 void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
     TeleopPlanner::configure(config);
 
+    // debug init
+    time_ = 0.0;
+    dt_ = 0.01;
+
     // hardcore values for now
-    base_frame_ = "world";
+    left_base_frame_ = "world";
+    right_base_frame_ = "world";
     left_ee_frame_ = "fr3_left_link8";
     right_ee_frame_ = "fr3_right_link8";
 
     if (!rclcpp::ok()) {
         rclcpp::init(0, nullptr);
     }
+
+    joint_seeds_set = false;
+    left_joint_seed_ = KDL::JntArray(7);
+    right_joint_seed_ = KDL::JntArray(7);
+
     node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
     robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
         "/robot_description",  
@@ -21,6 +31,13 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
         std::bind(&DualGroupJointExoPlanner::robotDescriptionCallback, this, std::placeholders::_1)
     );
+
+    joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
+        "/joint_states",
+        rclcpp::QoS(10),
+        std::bind(&DualGroupJointExoPlanner::jointStateCallback, this, std::placeholders::_1)
+    );
+
 }
 
 void DualGroupJointExoPlanner::init() {
@@ -31,18 +48,13 @@ void DualGroupJointExoPlanner::initializeSolvers(ArmSolvers& arm) {
     // Create solvers for forward and inverse kinematics
     arm.fk_solver = std::make_unique<KDL::ChainFkSolverPos_recursive>(arm.chain);
     arm.ik_vel_solver = std::make_unique<KDL::ChainIkSolverVel_pinv>(arm.chain);
-    arm.ik_solver = std::make_unique<KDL::ChainIkSolverPos_NR>(
-        arm.chain,
-        *arm.fk_solver,
-        *arm.ik_vel_solver,
-        100,    // max iterations
-        1e-6    // epsilon
+    arm.ik_solver = std::make_unique<KDL::ChainIkSolverPos_LMA>(
+        arm.chain
     );
 }
 
 bool DualGroupJointExoPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result) {
     KDL::JntArray joint_seed(arm.chain.getNrOfJoints());
-    // Initialize seed with zeros or current joint positions
     for (unsigned int i = 0; i < arm.chain.getNrOfJoints(); i++) {
         joint_seed(i) = 0.0;
     }
@@ -59,17 +71,44 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         return;
     }
 
+    if (!joint_seeds_set) {
+        std::cout << "Waiting for initial joint states" << std::endl;
+        return ;
+    }
+
+    Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
+    Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
+
     // Create example target poses for both arms
-    KDL::Frame left_target_pose;
-    KDL::Frame right_target_pose;
+    const KDL::Frame left_target_pose (
+        KDL::Rotation::Quaternion(
+            0.0,
+            0.0,
+            0.0,
+            1.0
+        ),
+        KDL::Vector(
+            data.left_wrist_pose.value().translation().x(),
+            data.left_wrist_pose.value().translation().y(),
+            data.left_wrist_pose.value().translation().z()
+        )
+    );
 
-    // Left arm target pose
-    left_target_pose.p = KDL::Vector(0.3, 0.2, 0.5);  // position (x, y, z)
-    left_target_pose.M = KDL::Rotation::RPY(0, M_PI_2, 0);  // orientation (roll, pitch, yaw)
+    const KDL::Frame right_target_pose (
+        KDL::Rotation::Quaternion(
+            0.0,
+            0.0,
+            0.0,
+            1.0
+        ),
+        KDL::Vector(
+            data.right_wrist_pose.value().translation().x(),
+            data.right_wrist_pose.value().translation().y(),
+            data.right_wrist_pose.value().translation().z()
+        )
+    );
 
-    // Right arm target pose
-    right_target_pose.p = KDL::Vector(0.3, -0.2, 0.5);  // position (x, y, z)
-    right_target_pose.M = KDL::Rotation::RPY(0, M_PI_2, 0);  // orientation (roll, pitch, yaw)
+    time_ += dt_;
 
     // Solve IK for both arms
     KDL::JntArray left_result(left_arm_.chain.getNrOfJoints());
@@ -93,9 +132,14 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
             right_joint_state->push_back(right_result(i));
         }
     }else {
-        std::cout << "IK failed" << std::endl;
+        if (!left_solved){
+            std::cout << "left IK failed" << std::endl;
+        }if (!right_solved){
+            std::cout << "right IK failed" << std::endl;
+        }
     }
 
+    time_ += dt_;
 }
 
 void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
@@ -114,12 +158,12 @@ void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::Str
     }
 
     // Extract chains for both arms using the parameters
-    if (!kdl_tree.getChain(base_frame_, left_ee_frame_, left_arm_.chain)) {
-        std::cerr << "Failed to get left arm chain from " << base_frame_ << " to " << left_ee_frame_ << std::endl;
+    if (!kdl_tree.getChain(left_base_frame_, left_ee_frame_, left_arm_.chain)) {
+        std::cerr << "Failed to get left arm chain from " << left_base_frame_ << " to " << left_ee_frame_ << std::endl;
         return;
     }
-    if (!kdl_tree.getChain(base_frame_, right_ee_frame_, right_arm_.chain)) {
-        std::cerr << "Failed to get right arm chain from " << base_frame_ << " to " << right_ee_frame_ << std::endl;
+    if (!kdl_tree.getChain(right_base_frame_, right_ee_frame_, right_arm_.chain)) {
+        std::cerr << "Failed to get right arm chain from " << right_base_frame_ << " to " << right_ee_frame_ << std::endl;
         return;
     }
 
@@ -130,6 +174,19 @@ void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::Str
     std::cout << "Successfully initialized IK solvers for both arms" << std::endl;
 }
 
+void DualGroupJointExoPlanner::jointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg) {
+
+    for (int i = 0; i < msg->name.size(); ++i) {
+        int idx = msg->name[i][msg->name[i].size()-1] - '1';
+        if (msg->name[i].find("left") != std::string::npos) {
+            left_joint_seed_(idx) = msg->position[i];
+        }else {
+            right_joint_seed_(idx) = msg->position[i];
+        }
+    }
+
+    joint_seeds_set = true;
+}
 
 }
 

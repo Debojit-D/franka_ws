@@ -56,12 +56,14 @@ controller_interface::return_type JointPositionController::update(
     const rclcpp::Duration& /*period*/) {
   
   if (!got_joint_angles) {
-    std::cerr << "Waiting for joint angles to be populated" << std::endl;
+    // std::cerr << "Waiting for joint angles to be populated" << std::endl;
     return controller_interface::return_type::OK;
   }
 
+  double alpha = 0.95;
+
   for (int i = 0; i < num_joints; ++i) {
-    command_interfaces_[i].set_value(joint_angles_(i));
+    command_interfaces_[i].set_value(state_interfaces_.at(i).get_value() * alpha + (1 - alpha) * joint_angles_(i));
   }
 
   return controller_interface::return_type::OK;
