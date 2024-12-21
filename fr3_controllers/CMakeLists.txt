@@ -36,6 +36,8 @@ add_library(
         src/joint_impedance_freeze_controller.cpp
         src/gripper_controller.cpp
         src/home_state_controller.cpp
+        src/initial_state_controller.cpp
+
 )
 
 target_include_directories(

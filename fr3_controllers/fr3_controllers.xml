@@ -29,4 +29,10 @@
             Moves the robot to a user defined home state.
         </description>
     </class>
+    <class name="fr3_controllers/InitialStateController"
+           type="fr3_controllers::InitialStateController" base_class_type="controller_interface::ControllerInterface">
+        <description>
+            Moves the robot to a user defined initial state.
+        </description>
+    </class>
 </library>

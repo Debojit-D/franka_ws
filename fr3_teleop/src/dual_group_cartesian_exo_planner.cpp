@@ -1,5 +1,6 @@
 #include "fr3_teleop/dual_group_cartesian_exo_planner.hpp"
 #include <iostream>
+#include <Eigen/Geometry>
 
 namespace fr3_teleop {
 
@@ -39,16 +40,16 @@ void DualGroupCartesianExoPlanner::update(const TeleopData& data, std::map<std::
             continue;
         }
 
-        if (group.group_name == "left_arm") {
+        if (group.group_name == "dummy_left_arm") {
             // std::cout<<data.left_wrist_pose.value().translation()<<std::endl;
             updateArmState(data.left_wrist_pose, *cartesian_state, dt,"left_arm");
-        } else if (group.group_name == "right_arm") {
+        } else if (group.group_name == "dummy_right_arm") {
             updateArmState(data.right_wrist_pose, *cartesian_state, dt,"right_arm");
         } else {
             std::cerr << "Warning: Unknown group " << group.group_name << " for DualGroupCartesianExoPlanner" << std::endl;
         }
         
-        std::cout << "DualGroupCartesianExoPlanner: Planned state for group " << group.group_name << " updated successfully" << std::endl;
+        // std::cout << "DualGroupCartesianExoPlanner: Planned state for group " << group.group_name << " updated successfully" << std::endl;
 
     }
 
@@ -64,31 +65,35 @@ void DualGroupCartesianExoPlanner::updateArmState(
     if (wrist_pose.has_value()) {
 
 
-        std::cout<<wrist_pose.value().translation()<<std::endl;
+        // std::cout<<wrist_pose.value().translation()<<std::endl;
         // Map human workspace to robot workspace
-        std::cout<<control_scale_<<std::endl;
+        // std::cout<<control_scale_<<std::endl;
 
         Eigen::Vector3d human_position = wrist_pose.value().translation();
+        Eigen::Vector3d mapped_position = human_position;
+        mapped_position.z()+=0.8;
+        // cartesian_state.translation().z()+=0.8;
+
         // std::cout<<human_position<<std::endl;
-        Eigen::Vector3d mapped_position = human_position * 1.5;
+        // mapped_position *= 0.8;
         // std::cout<<mapped_position<<std::endl;
         // Ensure position is within robot's limits -- add in logic for this
   
         // std::cout<<limited_position<<std::endl;
         // Update translation with the limited position
-        cartesian_state.translation() = mapped_position;
-        cartesian_state.translation().z()+=0.8;
 
-        if(group_name=="left_arm")
-        {
-            cartesian_state.translation().y()+=-0.5;
+        cartesian_state.translation() = mapped_position;
+
+        // if(group_name=="dummy_left_arm")
+        // {
+        //     cartesian_state.translation().y()+=-0.5;
             
-        }
-        if(group_name=="right_arm")
-        {
-            cartesian_state.translation().y()+=0.5;
+        // }
+        // if(group_name=="dummy_right_arm")
+        // {
+        //     cartesian_state.translation().y()+=0.5;
             
-        }
+        // }
 
         // cartesian_state.translation().x()*=-1;
         // cartesian_state.translation().y()+=-1;
@@ -96,11 +101,18 @@ void DualGroupCartesianExoPlanner::updateArmState(
 
         // Map and update rotation
         Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
-        Eigen::Matrix3d limited_orientation = human_orientation; // Add safety checks here if needed
-        cartesian_state.linear() = limited_orientation;
+        cartesian_state.linear() = human_orientation;
+        // Eigen::Matrix3d rotation_z_135;
+        // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
+        // Eigen::Matrix3d rotation_x_45;
+        // rotation_x_45 = Eigen::AngleAxisd(-M_PI / 4, Eigen::Vector3d::UnitX());
+        // cartesian_state.linear() = rotation_z_135 * cartesian_state.linear();
+
+// Output quaternion values (optional)
+       // std::cout<<cartesian_state.linear()<<std::endl;
         // cartesian_state.translation().z();
 
-        std::cout<<"Planned states"<<cartesian_state.translation().x()<<" , "<<cartesian_state.translation().y()<<" , "<<cartesian_state.translation().z()<<std::endl;
+        // std::cout<<"Planned states"<<cartesian_state.translation().x()<<" , "<<cartesian_state.translation().y()<<" , "<<cartesian_state.translation().z()<<std::endl;
 
     } else {
         std::cerr << "Warning: Wrist pose not available for group: " << group_name << std::endl;

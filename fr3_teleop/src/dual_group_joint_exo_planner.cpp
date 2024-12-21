@@ -11,10 +11,13 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
     dt_ = 0.01;
 
     // hardcore values for now
-    left_base_frame_ = "world";
-    right_base_frame_ = "world";
+    left_base_frame_ = "base";
+    right_base_frame_ = "base";
+    // left_ee_frame_ = "fr3_left_base";
+    // right_ee_frame_ = "fr3_right_base";
     left_ee_frame_ = "fr3_left_link8";
     right_ee_frame_ = "fr3_right_link8";
+    
 
     if (!rclcpp::ok()) {
         rclcpp::init(0, nullptr);
@@ -53,10 +56,16 @@ void DualGroupJointExoPlanner::initializeSolvers(ArmSolvers& arm) {
     );
 }
 
-bool DualGroupJointExoPlanner::solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result) {
+bool DualGroupJointExoPlanner::solveIK(const ArmSolvers& arm, 
+        const KDL::Frame& target_pose, 
+        KDL::JntArray& result,
+        bool is_left) {
     KDL::JntArray joint_seed(arm.chain.getNrOfJoints());
     for (unsigned int i = 0; i < arm.chain.getNrOfJoints(); i++) {
-        joint_seed(i) = 0.0;
+        if (is_left)
+            joint_seed(i) = left_joint_seed_(i);
+        else
+            joint_seed(i) = right_joint_seed_(i);
     }
 
     return arm.ik_solver->CartToJnt(joint_seed, target_pose, result) >= 0;
@@ -76,35 +85,58 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         return ;
     }
 
+
+    Eigen::Vector3d left_human_ee = data.left_wrist_pose.value().translation();
+    Eigen::Vector3d right_human_ee = data.right_wrist_pose.value().translation();
+    Eigen::Vector3d left_mapped_ee = left_human_ee;
+    Eigen::Vector3d right_mapped_ee = right_human_ee;
+
+    left_mapped_ee.z()+=0.8;
+    right_mapped_ee.z()+=0.8; 
+    
     Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
+    Eigen::Quaterniond left_quat(left_rotation_mat);
+    Eigen::Quaterniond right_quat(right_rotation_mat);
+
+    // Eigen::Matrix3d rotation_z_135;
+    // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
+    // Eigen::Matrix3d rotation_x_45;
+    // rotation_x_45 = Eigen::AngleAxisd(-M_PI / 4, Eigen::Vector3d::UnitX());
+
+    // Eigen::Quaterniond rotation_z_quat(rotation_z_135);
+    // Eigen::Quaterniond rotation_x_quat(rotation_x_45);
+    
+    // // Step 3: Multiply the existing quaternions with the new rotation quaternion
+    // left_quat = rotation_z_135 * left_quat;
+    // right_quat = rotation_z_135 * right_quat;
 
     // Create example target poses for both arms
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
-            0.0,
-            0.0,
-            0.0,
-            1.0
+            left_quat.x(),
+            left_quat.y(),
+            left_quat.z(),
+            left_quat.w()
         ),
         KDL::Vector(
-            data.left_wrist_pose.value().translation().x(),
-            data.left_wrist_pose.value().translation().y(),
-            data.left_wrist_pose.value().translation().z()
+            left_mapped_ee.x(),
+            left_mapped_ee.y(),
+            left_mapped_ee.z()
         )
     );
 
     const KDL::Frame right_target_pose (
         KDL::Rotation::Quaternion(
-            0.0,
-            0.0,
-            0.0,
-            1.0
+            right_quat.x(),
+            right_quat.y(),
+            right_quat.z(),
+            right_quat.w()
         ),
         KDL::Vector(
-            data.right_wrist_pose.value().translation().x(),
-            data.right_wrist_pose.value().translation().y(),
-            data.right_wrist_pose.value().translation().z()
+            right_mapped_ee.x(),
+            right_mapped_ee.y(),
+            right_mapped_ee.z()
         )
     );
 
@@ -114,8 +146,8 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
     KDL::JntArray left_result(left_arm_.chain.getNrOfJoints());
     KDL::JntArray right_result(right_arm_.chain.getNrOfJoints());
 
-    bool left_solved = solveIK(left_arm_, left_target_pose, left_result);
-    bool right_solved = solveIK(right_arm_, right_target_pose, right_result);
+    bool left_solved = solveIK(left_arm_, left_target_pose, left_result, true);
+    bool right_solved = solveIK(right_arm_, right_target_pose, right_result, false);
 
     if (left_solved && right_solved) {
         auto *left_joint_state = static_cast<std::vector<double>*>(planned_states["left_arm"]);
@@ -157,6 +189,8 @@ void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::Str
         return;
     }
 
+    std::cout << left_base_frame_ << ", " << left_ee_frame_ << std::endl;
+
     // Extract chains for both arms using the parameters
     if (!kdl_tree.getChain(left_base_frame_, left_ee_frame_, left_arm_.chain)) {
         std::cerr << "Failed to get left arm chain from " << left_base_frame_ << " to " << left_ee_frame_ << std::endl;
@@ -171,6 +205,7 @@ void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::Str
     initializeSolvers(left_arm_);
     initializeSolvers(right_arm_);
 
+
     std::cout << "Successfully initialized IK solvers for both arms" << std::endl;
 }
 
@@ -184,7 +219,6 @@ void DualGroupJointExoPlanner::jointStateCallback(const sensor_msgs::msg::JointS
             right_joint_seed_(idx) = msg->position[i];
         }
     }
-
     joint_seeds_set = true;
 }
 

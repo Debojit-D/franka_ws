@@ -20,6 +20,7 @@
 #include <controller_interface/controller_interface.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
 namespace fr3_controllers {
@@ -43,6 +44,7 @@ class JointImpedanceFreezeController : public controller_interface::ControllerIn
   const int num_joints = 7;
   Vector7d q_;
   Vector7d dq_;
+  Vector7d q_goal_;
   Vector7d dq_filtered_;
   Vector7d k_gains_;
   Vector7d d_gains_;

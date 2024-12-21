@@ -60,7 +60,7 @@ controller_interface::return_type JointPositionController::update(
     return controller_interface::return_type::OK;
   }
 
-  double alpha = 0.95;
+  double alpha = 0.90;
 
   for (int i = 0; i < num_joints; ++i) {
     command_interfaces_[i].set_value(state_interfaces_.at(i).get_value() * alpha + (1 - alpha) * joint_angles_(i));

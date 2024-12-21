@@ -67,7 +67,7 @@ private:
     bool joint_seeds_set;
 
     void initializeSolvers(ArmSolvers& arm);
-    bool solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result);
+    bool solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result, bool is_left);
     void robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg);
     void jointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg);
 

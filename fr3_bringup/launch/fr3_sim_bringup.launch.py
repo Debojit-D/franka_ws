@@ -48,7 +48,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
             'hand': load_gripper_str,
             'ros2_control': 'true',
             'gazebo': 'true',
-            # 'gazebo_effort': 'true',
+            'gazebo_effort': 'true',
             'left_robot_ip': 'gazebo',
             'right_robot_ip': 'gazebo',
             'ee_id': franka_hand_str
