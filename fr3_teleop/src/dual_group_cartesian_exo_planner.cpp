@@ -1,5 +1,6 @@
 #include "fr3_teleop/dual_group_cartesian_exo_planner.hpp"
 #include <iostream>
+#include <Eigen/Geometry>
 
 namespace fr3_teleop {
 
@@ -17,9 +18,9 @@ void DualGroupCartesianExoPlanner::configure(const TeleopPlannerConfig& config) 
     if (cartesian_group_count != 2) {
         std::cerr << "Warning: DualGroupCartesianExoPlanner requires exactly two Cartesian planning groups" << std::endl;
     }
+
+    
     std::cout << "DualGroupCartesianExoPlanner configured successfully with " << cartesian_group_count << " cartesian groups." << std::endl;
-    // Additional configuration logic can be added here
-    // For example, setting up any planner-specific parameters
 }
 
 void DualGroupCartesianExoPlanner::init() {
@@ -39,62 +40,85 @@ void DualGroupCartesianExoPlanner::update(const TeleopData& data, std::map<std::
             continue;
         }
 
-        if (group.group_name == "left_arm") {
+        if (group.group_name == "dummy_left_arm") {
+            // std::cout<<data.left_wrist_pose.value().translation()<<std::endl;
             updateArmState(data.left_wrist_pose, *cartesian_state, dt,"left_arm");
-        } else if (group.group_name == "right_arm") {
+        } else if (group.group_name == "dummy_right_arm") {
             updateArmState(data.right_wrist_pose, *cartesian_state, dt,"right_arm");
         } else {
             std::cerr << "Warning: Unknown group " << group.group_name << " for DualGroupCartesianExoPlanner" << std::endl;
         }
         
-        std::cout << "DualGroupCartesianExoPlanner: Planned state for group " << group.group_name << " updated successfully" << std::endl;
+        // std::cout << "DualGroupCartesianExoPlanner: Planned state for group " << group.group_name << " updated successfully" << std::endl;
 
     }
 
     // Add any dual-arm coordination logic here
 }
 
-void DualGroupCartesianExoPlanner::updateArmState(const std::optional<Eigen::Isometry3d>& wrist_pose, Eigen::Isometry3d& cartesian_state, double dt, std::string group_name) {
+void DualGroupCartesianExoPlanner::updateArmState(
+    const std::optional<Eigen::Isometry3d>& wrist_pose,
+    Eigen::Isometry3d& cartesian_state,
+    double dt,
+    std::string group_name) {
+
     if (wrist_pose.has_value()) {
-        cartesian_state = wrist_pose.value();
 
-    if (group_name == "left_arm") {
-    
-     // Create a circular trajectory along z
-        static double time = 0.0;
-        double radius = 0.15;
-        cartesian_state.translation().x() = 0.3+radius * std::cos(2 * M_PI * 1.2 * time);
-        cartesian_state.translation().y() = 0.24+radius * std::sin(2 * M_PI * 0.3 * time);
-        cartesian_state.translation().z() = 0.3;
-        time += dt;
-    }
-   else if (group_name == "right_arm") {
-        // Vary the cartesian_state with a sine function based on dt
-        static double time = 0.0;
-        double sine_variation = 0.1 * std::sin(2 * M_PI * 0.5 * time);
-        cartesian_state.translation().x() = 0.3 + sine_variation;
-        cartesian_state.translation().y() = -0.4;
-        cartesian_state.translation().z() = 0.1;
 
-        // Vary the orientation (roll, pitch, yaw) by ±20 degrees
-        double roll_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
-        double pitch_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
-        double yaw_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
+        // std::cout<<wrist_pose.value().translation()<<std::endl;
+        // Map human workspace to robot workspace
+        // std::cout<<control_scale_<<std::endl;
 
-        Eigen::AngleAxisd rollAngle(roll_variation, Eigen::Vector3d::UnitX());
-        Eigen::AngleAxisd pitchAngle(pitch_variation, Eigen::Vector3d::UnitY());
-        Eigen::AngleAxisd yawAngle(yaw_variation, Eigen::Vector3d::UnitZ());
+        Eigen::Vector3d human_position = wrist_pose.value().translation();
+        Eigen::Vector3d mapped_position = human_position;
+        mapped_position.z()+=0.8;
+        // cartesian_state.translation().z()+=0.8;
 
-        cartesian_state.rotate(yawAngle * pitchAngle * rollAngle);
+        // std::cout<<human_position<<std::endl;
+        // mapped_position *= 0.8;
+        // std::cout<<mapped_position<<std::endl;
+        // Ensure position is within robot's limits -- add in logic for this
+  
+        // std::cout<<limited_position<<std::endl;
+        // Update translation with the limited position
 
-        time += dt;
-    }
+        cartesian_state.translation() = mapped_position;
 
-    } 
-    else {
-        std::cerr << "Warning: Wrist pose not available" << std::endl;
+        // if(group_name=="dummy_left_arm")
+        // {
+        //     cartesian_state.translation().y()+=-0.5;
+            
+        // }
+        // if(group_name=="dummy_right_arm")
+        // {
+        //     cartesian_state.translation().y()+=0.5;
+            
+        // }
+
+        // cartesian_state.translation().x()*=-1;
+        // cartesian_state.translation().y()+=-1;
+        // cartesian_state.translation().y()*=-1;
+
+        // Map and update rotation
+        Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
+        cartesian_state.linear() = human_orientation;
+        // Eigen::Matrix3d rotation_z_135;
+        // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
+        // Eigen::Matrix3d rotation_x_45;
+        // rotation_x_45 = Eigen::AngleAxisd(-M_PI / 4, Eigen::Vector3d::UnitX());
+        // cartesian_state.linear() = rotation_z_135 * cartesian_state.linear();
+
+// Output quaternion values (optional)
+       // std::cout<<cartesian_state.linear()<<std::endl;
+        // cartesian_state.translation().z();
+
+        // std::cout<<"Planned states"<<cartesian_state.translation().x()<<" , "<<cartesian_state.translation().y()<<" , "<<cartesian_state.translation().z()<<std::endl;
+
+    } else {
+        std::cerr << "Warning: Wrist pose not available for group: " << group_name << std::endl;
     }
 }
+
 
 } // namespace fr3_teleop
 

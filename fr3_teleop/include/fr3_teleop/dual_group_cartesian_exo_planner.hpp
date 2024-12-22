@@ -16,6 +16,15 @@ public:
     void update(const TeleopData& data, std::map<std::string, void*>& planned_states, double dt, int sequence_number) override;
 
 private:
+    double control_scale_;
+    Eigen::Vector3d workspace_offset_;
+    Eigen::Vector3d robot_center_;
+    double robot_radius_;
+    Eigen::Vector3d human_min_;      // Human workspace minimum
+    Eigen::Vector3d human_max_;      // Human workspace maximum
+    Eigen::Vector3d human_center_;   // Human workspace center
+    double human_radius_;
+
     void updateArmState(const std::optional<Eigen::Isometry3d>& wrist_pose, Eigen::Isometry3d& cartesian_state, double dt, std::string group_name);
 };
 

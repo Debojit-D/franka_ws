@@ -48,7 +48,9 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
             'hand': load_gripper_str,
             'ros2_control': 'true',
             'gazebo': 'true',
-            # 'gazebo_effort': 'true',
+            'gazebo_effort': 'true',
+            'left_robot_ip': 'gazebo',
+            'right_robot_ip': 'gazebo',
             'ee_id': franka_hand_str
         }
     )
@@ -115,21 +117,27 @@ def prepare_launch_description():
              arguments=['--display-config', rviz_file, '-f', 'world'],
     )
 
-    load_joint_state_broadcaster = ExecuteProcess(
+    load_left_joint_state_broadcaster = ExecuteProcess(
         cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
-                'joint_state_broadcaster'],
+                'left_joint_state_broadcaster'],
         output='screen'
     )
 
-    load_left_arm_controller = ExecuteProcess(
-        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 
-                'left_joint_position_controller'],
+    load_right_joint_state_broadcaster = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'right_joint_state_broadcaster'],
         output='screen'
     )
 
-    load_right_arm_controller = ExecuteProcess(
-        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active', 
-                'right_joint_position_controller'],
+    load_left_joint_trajectory_controller = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'left_joint_trajectory_controller'],
+        output='screen'
+    )
+
+    load_right_joint_trajectory_controller = ExecuteProcess(
+        cmd=['ros2', 'control', 'load_controller', '--set-state', 'active',
+                'right_joint_trajectory_controller'],
         output='screen'
     )
 
@@ -143,21 +151,27 @@ def prepare_launch_description():
         RegisterEventHandler(
                 event_handler=OnProcessExit(
                     target_action=spawn,
-                    on_exit=[load_joint_state_broadcaster],
+                    on_exit=[load_left_joint_state_broadcaster],
                 )
         ),
         RegisterEventHandler(
                 event_handler=OnProcessExit(
-                    target_action=load_joint_state_broadcaster,
-                    on_exit=[load_left_arm_controller]
+                    target_action=load_left_joint_state_broadcaster,
+                    on_exit=[load_right_joint_state_broadcaster],
                 )
         ),
-        RegisterEventHandler(
-                event_handler=OnProcessExit(
-                    target_action=load_left_arm_controller,
-                    on_exit=[load_right_arm_controller]
-                )
-        ),
+        # RegisterEventHandler(
+        #         event_handler=OnProcessExit(
+        #             target_action=load_right_joint_state_broadcaster,
+        #             on_exit=[load_left_joint_trajectory_controller],
+        #         )
+        # ),
+        # RegisterEventHandler(
+        #         event_handler=OnProcessExit(
+        #             target_action=load_left_joint_trajectory_controller,
+        #             on_exit=[load_right_joint_trajectory_controller],
+        #         )
+        # ),
         Node(
             package='joint_state_publisher',
             executable='joint_state_publisher',

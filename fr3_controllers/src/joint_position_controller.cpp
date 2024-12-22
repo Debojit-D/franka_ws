@@ -54,22 +54,16 @@ JointPositionController::state_interface_configuration() const {
 controller_interface::return_type JointPositionController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& /*period*/) {
-  if (initialization_flag_) {
-    for (int i = 0; i < num_joints; ++i) {
-      initial_q_.at(i) = state_interfaces_[i].get_value();
-    }
-    initialization_flag_ = false;
+  
+  if (!got_joint_angles) {
+    // std::cerr << "Waiting for joint angles to be populated" << std::endl;
+    return controller_interface::return_type::OK;
   }
 
-  elapsed_time_ = elapsed_time_ + trajectory_period;
-  double delta_angle = M_PI / 16 * (1 - std::cos(M_PI / 5.0 * elapsed_time_)) * 0.2;
+  double alpha = 0.90;
 
   for (int i = 0; i < num_joints; ++i) {
-    if (i == 4) {
-      command_interfaces_[i].set_value(initial_q_.at(i) - delta_angle);
-    } else {
-      command_interfaces_[i].set_value(initial_q_.at(i) + delta_angle);
-    }
+    command_interfaces_[i].set_value(state_interfaces_.at(i).get_value() * alpha + (1 - alpha) * joint_angles_(i));
   }
 
   return controller_interface::return_type::OK;
@@ -89,8 +83,14 @@ CallbackReturn JointPositionController::on_init() {
 CallbackReturn JointPositionController::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   is_gazebo_ = get_node()->get_parameter("gazebo").as_bool();
-
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
+
+  motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(
+      "/teleop_motion_plan", 
+      rclcpp::SystemDefaultsQoS(),
+      std::bind(&JointPositionController::teleop_motion_plan_callback, this, std::placeholders::_1)
+  );
+
   auto parameters_client =
       std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
   parameters_client->wait_for_service();
@@ -103,16 +103,41 @@ CallbackReturn JointPositionController::on_configure(
     RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
   }
 
-  // arm_id_ = robot_utils::getRobotNameFromDescription(robot_description_, get_node()->get_logger());
-
   return CallbackReturn::SUCCESS;
 }
 
 CallbackReturn JointPositionController::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
-  initialization_flag_ = true;
-  elapsed_time_ = 0.0;
+  got_joint_angles = false;
   return CallbackReturn::SUCCESS;
+}
+
+void JointPositionController::teleop_motion_plan_callback(
+    const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg) {
+  
+  teleop_interfaces::msg::JointGroup registered_group;
+
+  if (arm_id_ == "fr3_left") {
+    for (auto& group: msg->joint_group_plans) {
+      if (group.group_name == "left_arm") {
+        registered_group = group;
+        break;
+      }
+    }
+  }else {
+    for (auto& group: msg->joint_group_plans) {
+      if (group.group_name == "right_arm") {
+        registered_group = group;
+        break;
+      }
+    }
+  }
+
+  for (int i = 0; i < num_joints; ++i) {
+    joint_angles_(i) = registered_group.positions[i];
+  }
+
+  got_joint_angles = true;
 }
 
 }  // namespace fr3_controllers

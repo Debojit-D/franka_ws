@@ -4,6 +4,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 import os
+import yaml
 
 def generate_launch_description():
     # Get the package share directory
@@ -15,7 +16,7 @@ def generate_launch_description():
         default_value=os.path.join(
             get_package_share_directory('fr3_teleop'),
             'config',
-            'franka_exo_teleop.yaml'
+            'franka_exo_joint_planner.yaml'
         ),
         description='Path to the YAML configuration file'
     )

@@ -19,6 +19,9 @@
 #include <Eigen/Eigen>
 #include <controller_interface/controller_interface.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include "teleop_interfaces/msg/joint_group.hpp"
+#include "teleop_interfaces/msg/teleop_motion_plan.hpp"
+
 
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
@@ -47,11 +50,18 @@ class JointImpedanceController : public controller_interface::ControllerInterfac
   Vector7d q_;
   Vector7d initial_q_;
   Vector7d dq_;
+  Vector7d q_goal_;
   Vector7d dq_filtered_;
   Vector7d k_gains_;
   Vector7d d_gains_;
   double elapsed_time_{0.0};
   void updateJointStates();
+
+  rclcpp::Subscription<teleop_interfaces::msg::TeleopMotionPlan>::SharedPtr motion_plan_;
+
+  void teleop_motion_plan_callback(const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg);
+  bool got_joint_angles;
+  
 };
 
 }  // namespace fr3_controllers

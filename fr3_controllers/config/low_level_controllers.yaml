@@ -2,21 +2,54 @@ controller_manager:
   ros__parameters:
     update_rate: 1000  # Hz
 
-    joint_position_controller:
+    left_joint_position_controller:
       type: "fr3_controllers/JointPositionController"
-
-    joint_impedance_controller:
+    
+    left_joint_impedance_controller:
       type: "fr3_controllers/JointImpedanceController"
 
-    joint_state_broadcaster:
+    left_joint_state_broadcaster:
       type: "joint_state_broadcaster/JointStateBroadcaster"
 
-joint_position_controller:
+    left_joint_imepedance_freeze_controller:
+      type: "fr3_controllers/JointImpedanceFreezeController"
+
+    left_joint_trajectory_controller:
+      type: "joint_trajectory_controller/JointTrajectoryController"
+
+    left_home_state_controller:
+      type: "fr3_controllers/HomeStateController"
+
+    left_initial_state_controller:
+      type: "fr3_controllers/InitialStateController"
+
+    right_joint_position_controller:
+      type: "fr3_controllers/JointPositionController"
+
+    right_joint_impedance_controller:
+      type: "fr3_controllers/JointImpedanceController"
+
+    right_joint_state_broadcaster:
+      type: "joint_state_broadcaster/JointStateBroadcaster"
+
+    right_joint_impedance_freeze_controller:
+      type: "fr3_controllers/JointImpedanceFreezeController"
+
+    right_joint_trajectory_controller:
+      type: "joint_trajectory_controller/JointTrajectoryController"
+
+    right_home_state_controller:
+      type: "fr3_controllers/HomeStateController"
+
+    right_initial_state_controller:
+      type: "fr3_controllers/InitialStateController"
+
+left_joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
-    gazebo: false
+    gazebo: true
   
-joint_impedance_controller:
+left_joint_impedance_controller:
   ros__parameters:
     arm_id: "fr3_left"
     k_gains:
@@ -36,3 +69,179 @@ joint_impedance_controller:
       - 1.0
       - 0.5
 
+left_joint_state_broadcaster:
+  ros__parameters:
+    joints:
+      - fr3_left_joint1
+      - fr3_left_joint2
+      - fr3_left_joint3
+      - fr3_left_joint4
+      - fr3_left_joint5
+      - fr3_left_joint6
+      - fr3_left_joint7
+
+
+left_joint_impedance_freeze_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
+    k_gains:
+      - 24.0
+      - 24.0
+      - 24.0
+      - 24.0
+      - 10.0
+      - 6.0
+      - 2.0
+    d_gains:
+      - 2.0
+      - 2.0
+      - 2.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 0.5
+
+    
+left_joint_trajectory_controller:
+  ros__parameters:
+    command_interfaces:
+      - effort
+    state_interfaces:
+      - position
+      - velocity
+    joints:
+      - fr3_left_joint1
+      - fr3_left_joint2
+      - fr3_left_joint3
+      - fr3_left_joint4
+      - fr3_left_joint5
+      - fr3_left_joint6
+      - fr3_left_joint7
+
+    gains:
+      fr3_left_joint1: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_left_joint2: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_left_joint3: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_left_joint4: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_left_joint5: { p: 250., d: 10., i: 0., i_clamp: 1. }
+      fr3_left_joint6: { p: 150., d: 10., i: 0., i_clamp: 1. }
+      fr3_left_joint7: { p: 50., d: 5., i: 0., i_clamp: 1. }
+
+left_home_state_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
+    link_to: "left_joint_trajectory_controller"
+    home_state:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0      
+
+left_initial_state_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
+    link_to: "left_joint_trajectory_controller" 
+
+right_joint_position_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    gazebo: true
+  
+  
+right_joint_impedance_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    k_gains:
+      - 24.0
+      - 24.0
+      - 24.0
+      - 24.0
+      - 10.0
+      - 6.0
+      - 2.0
+    d_gains:
+      - 2.0
+      - 2.0
+      - 2.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 0.5
+
+right_joint_state_broadcaster:
+  ros__parameters:
+    joints:
+      - fr3_right_joint1
+      - fr3_right_joint2
+      - fr3_right_joint3
+      - fr3_right_joint4
+      - fr3_right_joint5
+      - fr3_right_joint6
+      - fr3_right_joint7
+
+right_joint_impedance_freeze_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    k_gains:
+      - 24.0
+      - 24.0
+      - 24.0
+      - 24.0
+      - 10.0
+      - 6.0
+      - 2.0
+    d_gains:
+      - 2.0
+      - 2.0
+      - 2.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 0.5
+
+right_joint_trajectory_controller:
+  ros__parameters:
+    command_interfaces:
+      - effort
+    state_interfaces:
+      - position
+      - velocity
+    joints:
+      - fr3_right_joint1
+      - fr3_right_joint2
+      - fr3_right_joint3
+      - fr3_right_joint4
+      - fr3_right_joint5
+      - fr3_right_joint6
+      - fr3_right_joint7
+    
+    gains:
+      fr3_right_joint1: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_right_joint2: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_right_joint3: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_right_joint4: { p: 600., d: 30., i: 0., i_clamp: 1. }
+      fr3_right_joint5: { p: 250., d: 10., i: 0., i_clamp: 1. }
+      fr3_right_joint6: { p: 150., d: 10., i: 0., i_clamp: 1. }
+      fr3_right_joint7: { p: 50., d: 5., i: 0., i_clamp: 1. }
+
+right_home_state_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    link_to: "right_joint_trajectory_controller"
+    home_state:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0 
+
+
+right_initial_state_controller:
+  ros__parameters:
+    arm_id: "fr3_right"
+    link_to: "right_joint_trajectory_controller" 
