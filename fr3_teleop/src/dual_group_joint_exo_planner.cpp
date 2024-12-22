@@ -1,6 +1,18 @@
 #include "fr3_teleop/dual_group_joint_exo_planner.hpp"
 #include <iostream>
 
+#define COS_PI4 0.7071067811865476
+#define SIN_PI4 0.7071067811865476
+#define COS_3PI8 0.38268343236508984
+#define SIN_3PI8 0.9238795325112867
+
+Eigen::Quaterniond constant_gripper_rotation(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+    return result;
+}
+
 namespace fr3_teleop {
 
 void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
@@ -11,13 +23,10 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
     dt_ = 0.01;
 
     // hardcore values for now
-    left_base_frame_ = "base";
-    right_base_frame_ = "base";
-    // left_ee_frame_ = "fr3_left_base";
-    // right_ee_frame_ = "fr3_right_base";
+    left_base_frame_ = "world";
+    right_base_frame_ = "world";
     left_ee_frame_ = "fr3_left_link8";
     right_ee_frame_ = "fr3_right_link8";
-    
 
     if (!rclcpp::ok()) {
         rclcpp::init(0, nullptr);
@@ -85,7 +94,6 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         return ;
     }
 
-
     Eigen::Vector3d left_human_ee = data.left_wrist_pose.value().translation();
     Eigen::Vector3d right_human_ee = data.right_wrist_pose.value().translation();
     Eigen::Vector3d left_mapped_ee = left_human_ee;
@@ -99,19 +107,13 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
     Eigen::Quaterniond left_quat(left_rotation_mat);
     Eigen::Quaterniond right_quat(right_rotation_mat);
 
-    // Eigen::Matrix3d rotation_z_135;
-    // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
-    // Eigen::Matrix3d rotation_x_45;
-    // rotation_x_45 = Eigen::AngleAxisd(-M_PI / 4, Eigen::Vector3d::UnitX());
+    time_ += dt_;
+    double angle = 0.3 * std::sin(M_PI_2 * time_);
+    left_quat = Eigen::Quaterniond(std::cos(angle/2), std::sin(angle/2), 0.0, 0.0);
 
-    // Eigen::Quaterniond rotation_z_quat(rotation_z_135);
-    // Eigen::Quaterniond rotation_x_quat(rotation_x_45);
-    
-    // // Step 3: Multiply the existing quaternions with the new rotation quaternion
-    // left_quat = rotation_z_135 * left_quat;
-    // right_quat = rotation_z_135 * right_quat;
+    left_quat = constant_gripper_rotation(left_quat);
+    right_quat = constant_gripper_rotation(right_quat);
 
-    // Create example target poses for both arms
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
             left_quat.x(),
@@ -140,7 +142,6 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         )
     );
 
-    time_ += dt_;
 
     // Solve IK for both arms
     KDL::JntArray left_result(left_arm_.chain.getNrOfJoints());
@@ -170,8 +171,6 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
             std::cout << "right IK failed" << std::endl;
         }
     }
-
-    time_ += dt_;
 }
 
 void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
