@@ -43,19 +43,19 @@
 
   <!-- Use "base" as the global frame for now -->
   <xacro:unless value="$(arg gazebo)">
-    <link name="base"></link>
+    <link name="world"></link>
 
     <xacro:unless value="${has_left == ''}">
-      <joint name="base_to_left" type="fixed">
-        <parent link="base"/>
+      <joint name="world_to_left" type="fixed">
+        <parent link="world"/>
         <child link="$(arg left_arm_id)_base"/>
         <origin xyz="0 0.5 0" rpy="0 0 -1.57"/>
       </joint>
     </xacro:unless>
 
     <xacro:unless value="${has_right == ''}">
-      <joint name="base_to_right" type="fixed">
-        <parent link="base"/>
+      <joint name="world_to_right" type="fixed">
+        <parent link="world"/>
         <child link="$(arg right_arm_id)_base"/>
         <origin xyz="0 -0.5 0" rpy="0 0 1.57"/>
       </joint>
