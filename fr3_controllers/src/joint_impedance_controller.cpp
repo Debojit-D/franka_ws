@@ -53,10 +53,12 @@ controller_interface::return_type JointImpedanceController::update(
   Vector7d q_goal = initial_q_;
   elapsed_time_ = elapsed_time_ + period.seconds();
 
-  int alpha = 0.9;
+  int alpha = 0.0;
 
   for (int i = 0; i < num_joints; ++i) {
-    q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
+    // q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
+    q_goal(i) = q_(i)* alpha + (1 - alpha) * q_goal_(i);
+
   }
 
   const double kAlpha = 0.99;

@@ -23,9 +23,9 @@
 
   <!-- IP address or hostname of the robot" -->
 
-  <xacro:arg name="left_robot_ip" default="fake" />
+  <xacro:arg name="left_robot_ip" default="192.168.1.11" />
 
-  <xacro:arg name="right_robot_ip" default="192.168.1.12" />
+  <xacro:arg name="right_robot_ip" default="fake" />
 
   <!-- Should a fake hardware be used? -->
   <!-- <xacro:arg name="use_fake_hardware" default="false" />

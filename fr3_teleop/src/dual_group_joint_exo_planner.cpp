@@ -156,8 +156,33 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         left_joint_state->clear();
         right_joint_state->clear();
 
+
+        std::vector<double> max_limits = {
+    2.7437,  // Joint 1
+    1.7837,  // Joint 2
+    2.9007,  // Joint 3
+    -0.1518, // Joint 4
+    2.8065,  // Joint 5
+    4.5169,  // Joint 6
+    3.0159   // Joint 7
+};
+
+std::vector<double> min_limits = {
+    -2.7437, // Joint 1
+    -1.7837, // Joint 2
+    -2.9007, // Joint 3
+    -3.0421, // Joint 4
+    -2.8065, // Joint 5
+    0.5445,  // Joint 6
+    -3.0159  // Joint 7
+};
         for (int i = 0; i < left_result.rows(); ++i) {
-            left_joint_state->push_back(left_result(i));
+
+            double clipped_value = std::clamp(left_result(i), min_limits[i]+0.3, max_limits[i]-0.3);
+    
+    // Push the clipped value to the left_joint_state
+           left_joint_state->push_back(clipped_value);
+            // left_joint_state->push_back(left_result(i));
         }
 
         for (int i = 0; i < right_result.rows(); ++i) {
