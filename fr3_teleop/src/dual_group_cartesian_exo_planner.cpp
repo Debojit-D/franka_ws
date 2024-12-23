@@ -2,6 +2,20 @@
 #include <iostream>
 #include <Eigen/Geometry>
 
+#define COS_PI4 0.7071067811865476
+#define SIN_PI4 0.7071067811865476
+#define COS_3PI8 0.38268343236508984
+#define SIN_3PI8 0.9238795325112867
+
+
+Eigen::Quaterniond constant_gripper_rotation(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+    return result;
+}
+
+
 namespace fr3_teleop {
 
 void DualGroupCartesianExoPlanner::configure(const TeleopPlannerConfig& config) {
@@ -102,6 +116,9 @@ void DualGroupCartesianExoPlanner::updateArmState(
         // Map and update rotation
         Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
         cartesian_state.linear() = human_orientation;
+        // Eigen::Quaterniond quat(cartesian_state.linear());
+        // quat = constant_gripper_rotation(quat);
+        // cartesian_state.linear() = Eigen::Matrix3d(quat);
         // Eigen::Matrix3d rotation_z_135;
         // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
         // Eigen::Matrix3d rotation_x_45;

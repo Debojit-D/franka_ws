@@ -49,6 +49,9 @@ JointImpedanceController::state_interface_configuration() const {
 controller_interface::return_type JointImpedanceController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& period) {
+
+  if (!got_joint_angles) return controller_interface::return_type::OK;
+  
   updateJointStates();
   Vector7d q_goal = initial_q_;
   elapsed_time_ = elapsed_time_ + period.seconds();

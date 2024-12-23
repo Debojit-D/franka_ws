@@ -108,11 +108,11 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
     Eigen::Quaterniond right_quat(right_rotation_mat);
 
     time_ += dt_;
-    double angle = 0.3 * std::sin(M_PI_2 * time_);
-    left_quat = Eigen::Quaterniond(std::cos(angle/2), std::sin(angle/2), 0.0, 0.0);
+    // double angle = 0.3 * std::sin(M_PI_2 * time_);
+    // left_quat = Eigen::Quaterniond(std::cos(angle/2), std::sin(angle/2), 0.0, 0.0);
 
-    left_quat = constant_gripper_rotation(left_quat);
-    right_quat = constant_gripper_rotation(right_quat);
+    // left_quat = constant_gripper_rotation(left_quat);
+    // right_quat = constant_gripper_rotation(right_quat);
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
