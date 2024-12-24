@@ -216,7 +216,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             name="load_gripper",
-            default_value="false",
+            default_value="true",
             description="Whether gripper is present on the robot",
         )
     )

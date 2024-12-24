@@ -1,6 +1,32 @@
 #include "fr3_teleop/dual_group_joint_exo_planner.hpp"
 #include <iostream>
 
+#define COS_PI4 0.7071067811865476
+#define SIN_PI4 0.7071067811865476
+#define COS_3PI8 0.38268343236508984
+#define SIN_3PI8 0.9238795325112867
+#define COS_PI8 0.9238795325112867
+#define SIN_PI8 0.3826834323650898
+
+namespace gripper_rotation {
+
+Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+    return result;
+}
+
+Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(COS_PI4, -SIN_PI4, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, -SIN_PI8);
+    return result;
+}
+
+};
+
+
 namespace fr3_teleop {
 
 void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
@@ -108,6 +134,9 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
     Eigen::Quaterniond left_quat(left_rotation_mat);
     Eigen::Quaterniond right_quat(right_rotation_mat);
+
+    // left_quat = gripper_rotation::left(left_quat);
+    // right_quat = gripper_rotation::right(right_quat);
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(

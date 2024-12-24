@@ -26,7 +26,7 @@
 /fr3_left/joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
-    gazebo: false
+    gazebo: true
   
 /fr3_left/joint_impedance_controller:
   ros__parameters:
