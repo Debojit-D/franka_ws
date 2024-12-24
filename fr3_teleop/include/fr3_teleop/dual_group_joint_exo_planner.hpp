@@ -57,19 +57,23 @@ private:
     ArmSolvers left_arm_;
     ArmSolvers right_arm_;
 
-    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_sub_;
-    rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_state_sub_;
-    std::string robot_description_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr left_robot_description_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr right_robot_description_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr left_joint_state_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr right_joint_state_sub_;
     KDL::JntArray left_joint_seed_;
     KDL::JntArray right_joint_seed_;
     rclcpp::Node::SharedPtr node_;
 
-    bool joint_seeds_set;
+    bool left_joint_seeds_set;
+    bool right_joint_seeds_set;
 
     void initializeSolvers(ArmSolvers& arm);
     bool solveIK(const ArmSolvers& arm, const KDL::Frame& target_pose, KDL::JntArray& result, bool is_left);
-    void robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg);
-    void jointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg);
+    void leftRobotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg);
+    void rightRobotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg);
+    void leftJointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg);
+    void rightJointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg);
 
     // debug vars
     double time_;
