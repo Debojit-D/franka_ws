@@ -55,6 +55,6 @@ def generate_launch_description():
     return LaunchDescription([
         config_file_arg,
         supervisor_node,
-        teleop_visualizer_node,
-        rviz_node
+        # teleop_visualizer_node,
+        # rviz_node
     ])
