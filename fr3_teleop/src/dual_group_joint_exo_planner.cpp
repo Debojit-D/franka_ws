@@ -27,13 +27,13 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
 
     node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
     left_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/fr3_left/robot_description",  
+        "/robot_description",  
         rclcpp::QoS(rclcpp::KeepLast(1))
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
         std::bind(&DualGroupJointExoPlanner::leftRobotDescriptionCallback, this, std::placeholders::_1)
     );
     right_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/fr3_right/robot_description",  
+        "/robot_description",  
         rclcpp::QoS(rclcpp::KeepLast(1))
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
         std::bind(&DualGroupJointExoPlanner::rightRobotDescriptionCallback, this, std::placeholders::_1)
@@ -41,12 +41,12 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
 
 
     left_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "/fr3_left/joint_states",
+        "/joint_states",
         rclcpp::QoS(10),
         std::bind(&DualGroupJointExoPlanner::leftJointStateCallback, this, std::placeholders::_1)
     );
     right_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "/fr3_right/joint_states",
+        "/joint_states",
         rclcpp::QoS(10),
         std::bind(&DualGroupJointExoPlanner::rightJointStateCallback, this, std::placeholders::_1)
     );
@@ -241,7 +241,8 @@ void DualGroupJointExoPlanner::leftJointStateCallback(const sensor_msgs::msg::Jo
 
     for (int i = 0; i < msg->name.size(); ++i) {
         int idx = msg->name[i][msg->name[i].size()-1] - '1';
-        left_joint_seed_(idx) = msg->position[i];
+        if (msg->name[i].find("left") != std::string::npos) 
+          left_joint_seed_(idx) = msg->position[i];
     }
     left_joint_seeds_set = true;
 }
@@ -251,7 +252,8 @@ void DualGroupJointExoPlanner::rightJointStateCallback(const sensor_msgs::msg::J
 
     for (int i = 0; i < msg->name.size(); ++i) {
         int idx = msg->name[i][msg->name[i].size()-1] - '1';
-        right_joint_seed_(idx) = msg->position[i];
+        if (msg->name[i].find("right") != std::string::npos) 
+          right_joint_seed_(idx) = msg->position[i];
     }
     right_joint_seeds_set = true;
 }

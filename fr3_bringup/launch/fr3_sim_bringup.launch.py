@@ -160,18 +160,6 @@ def prepare_launch_description():
                     on_exit=[load_right_joint_state_broadcaster],
                 )
         ),
-        # RegisterEventHandler(
-        #         event_handler=OnProcessExit(
-        #             target_action=load_right_joint_state_broadcaster,
-        #             on_exit=[load_left_joint_trajectory_controller],
-        #         )
-        # ),
-        # RegisterEventHandler(
-        #         event_handler=OnProcessExit(
-        #             target_action=load_left_joint_trajectory_controller,
-        #             on_exit=[load_right_joint_trajectory_controller],
-        #         )
-        # ),
         Node(
             package='joint_state_publisher',
             executable='joint_state_publisher',
