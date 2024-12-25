@@ -48,7 +48,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
             'hand': load_gripper_str,
             'ros2_control': 'true',
             'gazebo': 'true',
-            'gazebo_effort': 'true',
+            # 'gazebo_effort': 'true',
             'left_robot_ip': 'gazebo',
             'right_robot_ip': 'gazebo',
             'ee_id': franka_hand_str
@@ -80,7 +80,7 @@ def prepare_launch_description():
 
     load_gripper_launch_argument = DeclareLaunchArgument(
             load_gripper_name,
-            default_value='false',
+            default_value='true',
             description='true/false for activating the gripper')
     franka_hand_launch_argument = DeclareLaunchArgument(
             franka_hand_name,

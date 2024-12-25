@@ -55,33 +55,85 @@ def launch_setup(context, *args, **kwargs):
     #     raise Exception("Empty IP addresses given")
 
     xacro_file = os.path.join(description, "robots", "fr3", "fr3.urdf.xacro")
-    robot_description_config = xacro.process_file(
+    
+    # for controller manager 
+    left_robot_description_config = xacro.process_file(
         xacro_file,
         mappings={
             "hand": load_gripper_val,
             "ros2_control": ros2_control_val,
             "gazebo": "false",
             "ee_id": ee_id_val,
-            # "left_robot_ip": ip_config["left_robot_ip"],
-            # "right_robot_ip": ip_config["right_robot_ip"],
+            "left_robot_ip": "192.168.1.11",
+            "right_robot_ip": "",
         },
     )
 
-    print(robot_description_config)
-    robot_description_params = {
-        "robot_description": robot_description_config.toxml(),
-        "use_sim_time": (use_sim_time == "true"),
+    right_robot_description_config = xacro.process_file(
+        xacro_file,
+        mappings={
+            "hand": load_gripper_val,
+            "ros2_control": ros2_control_val,
+            "gazebo": "false",
+            "ee_id": ee_id_val,
+            "left_robot_ip": "",
+            "right_robot_ip": "192.168.1.12", # TODO: make this a param
+        },
+    )
+
+    # for rsp
+    robot_description_config = xacro.process_file(
+        xacro_file,
+        mappings={
+            "hand": load_gripper_val,
+            "ros2_control": "false",
+            "gazebo": "false",
+            "ee_id": ee_id_val,
+            "left_robot_ip": "rsp", # don't leave this empty nor use "fake" or real ips
+            "right_robot_ip": "rsp",
+        },
+    )
+
+    left_robot_description_params = {
+        "robot_description": left_robot_description_config.toxml(),
+        "use_sim_time": bool(use_sim_time == "true"),
     }
 
-    low_level_controller_params = os.path.join(
-        controllers, "config", "low_level_controllers.yaml"
+    right_robot_description_params = {
+        "robot_description": right_robot_description_config.toxml(),
+        "use_sim_time": bool(use_sim_time == "true"),
+    }
+
+    robot_description_params = {
+        "robot_description": robot_description_config.toxml(),
+        "use_sim_time": bool(use_sim_time == "true"),
+    }
+
+    left_low_level_controller_params = os.path.join(
+        controllers, "config", "fr3_left_low_level_controllers.yaml"
+    )
+
+    right_low_level_controller_params = os.path.join(
+        controllers, "config", "fr3_right_low_level_controllers.yaml"
     )
 
     # Main controller manager node
-    control_node = Node(
+    left_control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters=[robot_description_params, low_level_controller_params],
+        namespace="/fr3_left",
+        parameters=[left_robot_description_params, left_low_level_controller_params],
+        output={
+            "stdout": "screen",
+            "stderr": "screen",
+        },
+    )
+
+    right_control_node = Node(
+        package="controller_manager",
+        executable="ros2_control_node",
+        namespace="/fr3_right",
+        parameters=[right_robot_description_params, right_low_level_controller_params],
         output={
             "stdout": "screen",
             "stderr": "screen",
@@ -89,36 +141,43 @@ def launch_setup(context, *args, **kwargs):
     )
 
     # RSP node for tf's
-    node_robot_state_publisher = Node(
+    left_node_robot_state_publisher = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
+        namespace="fr3_left",
         output="screen",
-        parameters=[robot_description_params],
+        parameters=[left_robot_description_params],
+    )
+
+    right_node_robot_state_publisher = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        namespace="fr3_right",
+        output="screen",
+        parameters=[right_robot_description_params],
     )
 
     # Load controllers, make sure to check with franka_ros2 core packages to see what all params and args are there, and also with what chanegs we have made in description
-    load_left_joint_state_controller = ExecuteProcess(
-        cmd=[
-            "ros2",
-            "control",
-            "load_controller",
-            "--set-state",
-            "active",
-            "left_joint_state_broadcaster",
+    
+    load_left_joint_state_controller = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "joint_state_broadcaster",
+            "-c",
+            "/fr3_left/controller_manager",
         ],
-        output="screen",
+        
     )
 
-    load_right_joint_state_controller = ExecuteProcess(
-        cmd=[
-            "ros2",
-            "control",
-            "load_controller",
-            "--set-state",
-            "active",
-            "right_joint_state_broadcaster",
+    load_right_joint_state_controller = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "joint_state_broadcaster",
+            "-c",
+            "/fr3_right/controller_manager",
         ],
-        output="screen",
     )
 
     # rviz
@@ -132,8 +191,10 @@ def launch_setup(context, *args, **kwargs):
     )
 
     return [
-        node_robot_state_publisher,
-        control_node,
+        left_node_robot_state_publisher,
+        right_node_robot_state_publisher,
+        left_control_node,
+        right_control_node,
         load_left_joint_state_controller,
         load_right_joint_state_controller,
         rviz_node,
@@ -155,7 +216,7 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             name="load_gripper",
-            default_value="false",
+            default_value="true",
             description="Whether gripper is present on the robot",
         )
     )

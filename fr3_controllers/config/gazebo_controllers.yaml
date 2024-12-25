@@ -11,7 +11,7 @@ controller_manager:
     left_joint_state_broadcaster:
       type: "joint_state_broadcaster/JointStateBroadcaster"
 
-    left_joint_imepedance_freeze_controller:
+    left_joint_impedance_freeze_controller:
       type: "fr3_controllers/JointImpedanceFreezeController"
 
     left_joint_trajectory_controller:
