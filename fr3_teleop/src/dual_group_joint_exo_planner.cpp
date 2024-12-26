@@ -12,17 +12,17 @@ namespace gripper_rotation {
 
 Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
+        Eigen::Quaterniond(0.0, 1.0, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, SIN_PI8);
+    return result;
+}
+Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(0.0, 0.0, 1.0, 0.0) * 
         Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
     return result;
 }
 
-Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
-    Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(COS_PI4, -SIN_PI4, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, -SIN_PI8);
-    return result;
-}
 
 };
 
@@ -135,8 +135,8 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
     Eigen::Quaterniond left_quat(left_rotation_mat);
     Eigen::Quaterniond right_quat(right_rotation_mat);
 
-    // left_quat = gripper_rotation::left(left_quat);
-    // right_quat = gripper_rotation::right(right_quat);
+    left_quat = gripper_rotation::left(left_quat);
+    right_quat = gripper_rotation::right(right_quat);
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(

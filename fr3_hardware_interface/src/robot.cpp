@@ -85,7 +85,7 @@ void Robot::writeOnceEfforts(const std::array<double, 7>& efforts) {
   std::lock_guard<std::mutex> lock(control_mutex_);
 
   auto torque_command = franka::Torques(efforts);
-  if (torque_command_rate_limiter_active_ || true) {
+  if (torque_command_rate_limiter_active_) {
     torque_command.tau_J =
         franka::limitRate(franka::kMaxTorqueRate, torque_command.tau_J, current_state_.tau_J_d);
   }

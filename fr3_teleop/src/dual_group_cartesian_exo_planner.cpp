@@ -2,6 +2,34 @@
 #include <iostream>
 #include <Eigen/Geometry>
 
+
+#define COS_PI4 0.7071067811865476
+#define SIN_PI4 0.7071067811865476
+#define COS_3PI8 0.38268343236508984
+#define SIN_3PI8 0.9238795325112867
+#define COS_PI8 0.9238795325112867
+#define SIN_PI8 0.3826834323650898
+
+namespace gripper_rotation {
+
+Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(0.0, 1.0, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, SIN_PI8);
+    return result;
+}
+
+Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(0.0, 0.0, 1.0, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+    return result;
+}
+
+
+};
+
+
 namespace fr3_teleop {
 
 void DualGroupCartesianExoPlanner::configure(const TeleopPlannerConfig& config) {
@@ -64,55 +92,24 @@ void DualGroupCartesianExoPlanner::updateArmState(
 
     if (wrist_pose.has_value()) {
 
-
-        // std::cout<<wrist_pose.value().translation()<<std::endl;
-        // Map human workspace to robot workspace
-        // std::cout<<control_scale_<<std::endl;
-
         Eigen::Vector3d human_position = wrist_pose.value().translation();
         Eigen::Vector3d mapped_position = human_position;
-        mapped_position.z()+=0.8;
-        // cartesian_state.translation().z()+=0.8;
-
-        // std::cout<<human_position<<std::endl;
-        // mapped_position *= 0.8;
-        // std::cout<<mapped_position<<std::endl;
-        // Ensure position is within robot's limits -- add in logic for this
-  
-        // std::cout<<limited_position<<std::endl;
-        // Update translation with the limited position
+        mapped_position.z() += 0.8;
 
         cartesian_state.translation() = mapped_position;
 
-        // if(group_name=="dummy_left_arm")
-        // {
-        //     cartesian_state.translation().y()+=-0.5;
-            
-        // }
-        // if(group_name=="dummy_right_arm")
-        // {
-        //     cartesian_state.translation().y()+=0.5;
-            
-        // }
-
-        // cartesian_state.translation().x()*=-1;
-        // cartesian_state.translation().y()+=-1;
-        // cartesian_state.translation().y()*=-1;
-
         // Map and update rotation
         Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
-        cartesian_state.linear() = human_orientation;
-        // Eigen::Matrix3d rotation_z_135;
-        // rotation_z_135 = Eigen::AngleAxisd(-3*M_PI / 4, Eigen::Vector3d::UnitZ());
-        // Eigen::Matrix3d rotation_x_45;
-        // rotation_x_45 = Eigen::AngleAxisd(-M_PI / 4, Eigen::Vector3d::UnitX());
-        // cartesian_state.linear() = rotation_z_135 * cartesian_state.linear();
+        
+        // Convert the rotation matrix to a quaternion
+        Eigen::Quaterniond rotation_quaternion(human_orientation);
 
-// Output quaternion values (optional)
-       // std::cout<<cartesian_state.linear()<<std::endl;
-        // cartesian_state.translation().z();
+        // Call gripper_rotation::right on the quaternion
+        Eigen::Quaterniond rotated_quaternion = gripper_rotation::left(rotation_quaternion);
 
-        // std::cout<<"Planned states"<<cartesian_state.translation().x()<<" , "<<cartesian_state.translation().y()<<" , "<<cartesian_state.translation().z()<<std::endl;
+        // Update the cartesian_state with the new rotated orientation
+        cartesian_state.linear() = rotated_quaternion.toRotationMatrix();
+
 
     } else {
         std::cerr << "Warning: Wrist pose not available for group: " << group_name << std::endl;
