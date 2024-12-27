@@ -25,7 +25,6 @@ Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
 }
 };
 
-
 namespace fr3_teleop {
 
 void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
@@ -120,7 +119,6 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         return ;
     }
 
-
     Eigen::Vector3d left_human_ee = data.left_wrist_pose.value().translation();
     Eigen::Vector3d right_human_ee = data.right_wrist_pose.value().translation();
     Eigen::Vector3d left_mapped_ee = left_human_ee;
@@ -142,6 +140,7 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
 
     left_quat = gripper_rotation::left(left_quat);
     right_quat = gripper_rotation::right(right_quat);
+
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
@@ -171,7 +170,6 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         )
     );
 
-    time_ += dt_;
 
     // Solve IK for both arms
     KDL::JntArray left_result(left_arm_.chain.getNrOfJoints());
