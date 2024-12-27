@@ -64,7 +64,7 @@ def launch_setup(context, *args, **kwargs):
             "ros2_control": ros2_control_val,
             "gazebo": "false",
             "ee_id": ee_id_val,
-            "left_robot_ip": "192.168.1.11",
+            "left_robot_ip": "192.168.1.11", 
             "right_robot_ip": "",
         },
     )
