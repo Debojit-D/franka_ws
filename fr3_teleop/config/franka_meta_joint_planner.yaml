@@ -10,7 +10,7 @@ teleop_supervisor_node:
     planners:
       - name: "meta_joint_planner"
         type: "fr3_teleop::DualGroupJointMetaPlanner"
-        planning_groups: ["left_arm", "right_arm"]
+        planning_groups: ["left_arm", "right_arm","left_gripper","right_gripper"]
     
 
       - name: "meta_cartesian_planner"
@@ -54,6 +54,16 @@ teleop_supervisor_node:
           - fr3_right_joint5
           - fr3_right_joint6
           - fr3_right_joint7
+      
+      - group_name: "left_gripper"
+        group_type: "joint"
+        group_joint_names:
+          - fr3_left_gripper_width
+
+      - group_name: "right_gripper"
+        group_type: "joint"
+        group_joint_names:
+          - fr3_right_gripper_width
 
 
       

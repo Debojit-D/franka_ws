@@ -23,6 +23,10 @@
     initial_state_controller:
       type: "fr3_controllers/InitialStateController"
 
+    gripper_controller:
+      type: "fr3_controllers/GripperController"
+
+
 /fr3_right/joint_position_controller:
   ros__parameters:
     arm_id: "fr3_right"
@@ -123,3 +127,7 @@
   ros__parameters:
     arm_id: "fr3_right"
     link_to: "fr3_right/joint_trajectory_controller" 
+
+/fr3_right/gripper_controller:
+  ros__parameters:
+    arm_id: "fr3_right"

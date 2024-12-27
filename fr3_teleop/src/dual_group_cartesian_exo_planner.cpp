@@ -13,16 +13,14 @@
 namespace gripper_rotation {
 
 Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
-    Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(0.0, 1.0, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, SIN_PI8);
+    Eigen::Quaterniond result = input_quaternion;
     return result;
 }
 
 Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(0.0, 0.0, 1.0, 0.0) * 
-        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+        Eigen::Quaterniond(COS_3PI8, 0.0, SIN_3PI8, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, -SIN_3PI8);
     return result;
 }
 
@@ -105,7 +103,7 @@ void DualGroupCartesianExoPlanner::updateArmState(
         Eigen::Quaterniond rotation_quaternion(human_orientation);
 
         // Call gripper_rotation::right on the quaternion
-        Eigen::Quaterniond rotated_quaternion = gripper_rotation::left(rotation_quaternion);
+        Eigen::Quaterniond rotated_quaternion = gripper_rotation::right(rotation_quaternion);
 
         // Update the cartesian_state with the new rotated orientation
         cartesian_state.linear() = rotated_quaternion.toRotationMatrix();

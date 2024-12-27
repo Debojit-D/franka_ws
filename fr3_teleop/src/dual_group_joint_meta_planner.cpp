@@ -218,6 +218,11 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
             std::cout << "right IK failed" << std::endl;
         }
     }
+    auto *left_gripper_width = static_cast<std::vector<double>*>(planned_states["left_gripper"]);
+    left_gripper_width->push_back(0.08 * (1 - data.left_gripper.value().width));
+
+    auto *right_gripper_width = static_cast<std::vector<double>*>(planned_states["right_gripper"]);
+    right_gripper_width->push_back(0.08 * (1 - data.right_gripper.value().width));
 
     time_ += dt_;
 }
