@@ -12,18 +12,17 @@ namespace gripper_rotation {
 
 Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+        Eigen::Quaterniond(0.0, 1.0, 0.0, 0.0) * 
+        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, SIN_PI8);
     return result;
 }
 
 Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(COS_PI4, -SIN_PI4, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, -SIN_PI8);
+        Eigen::Quaterniond(COS_3PI8, 0.0, SIN_3PI8, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, -SIN_3PI8);
     return result;
 }
-
 };
 
 
@@ -36,7 +35,7 @@ void DualGroupJointMetaPlanner::configure(const TeleopPlannerConfig& config) {
     time_ = 0.0;
     dt_ = 0.01;
 
-    // hardcore values for now
+    // hardcode values for now
     left_base_frame_ = "world";
     right_base_frame_ = "world";
     left_ee_frame_ = "fr3_left_link8";
@@ -124,19 +123,19 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
 
     Eigen::Vector3d left_human_ee = data.left_wrist_pose.value().translation();
     Eigen::Vector3d right_human_ee = data.right_wrist_pose.value().translation();
-    Eigen::Vector3d left_mapped_ee = left_human_ee;*1.2
-    Eigen::Vector3d right_mapped_ee = right_human_ee*1.2;
+    Eigen::Vector3d left_mapped_ee = left_human_ee;
+    Eigen::Vector3d right_mapped_ee = right_human_ee;
 
-    left_mapped_ee.z()+=1.5;
-    right_mapped_ee.z()+=1.5; 
+    // left_mapped_ee.z()+=0.8;
+    // right_mapped_ee.z()+=0.8; 
     
     Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
     Eigen::Quaterniond left_quat(left_rotation_mat);
     Eigen::Quaterniond right_quat(right_rotation_mat);
 
-    // left_quat = gripper_rotation::left(left_quat);
-    // right_quat = gripper_rotation::right(right_quat);
+    left_quat = gripper_rotation::left(left_quat);
+    right_quat = gripper_rotation::right(right_quat);
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
@@ -166,7 +165,6 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
         )
     );
 
-    time_ += dt_;
 
     // Solve IK for both arms
     KDL::JntArray left_result(left_arm_.chain.getNrOfJoints());

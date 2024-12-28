@@ -42,9 +42,9 @@ void DualGroupCartesianMetaPlanner::update(const TeleopData& data, std::map<std:
             continue;
         }
 
-        if (group.group_name == "left_arm") {
+        if (group.group_name == "dummy_left_arm") {
             updateArmState(data.left_wrist_pose, *cartesian_state, dt, "left_arm");
-        } else if (group.group_name == "right_arm") {
+        } else if (group.group_name == "dummy_right_arm") {
             updateArmState(data.right_wrist_pose, *cartesian_state, dt, "right_arm");
         } else {
             std::cerr << "Warning: Unknown group " << group.group_name << " for DualGroupCartesianMetaPlanner" << std::endl;
@@ -55,11 +55,11 @@ void DualGroupCartesianMetaPlanner::update(const TeleopData& data, std::map<std:
 void DualGroupCartesianMetaPlanner::updateArmState(const std::optional<Eigen::Isometry3d>& wrist_pose, Eigen::Isometry3d& cartesian_state, double dt, std::string group_name) {
     if (wrist_pose.has_value()) {
         Eigen::Vector3d human_position = wrist_pose.value().translation();
-        Eigen::Vector3d mapped_position = human_position*0.8;
-        mapped_position.z()+=0.8;
+        Eigen::Vector3d mapped_position = human_position;
+        // mapped_position.z()+=0.8;
         cartesian_state.translation() = mapped_position;
         Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
-        cartesian_state.linear() = human_orientation*0.8;
+        cartesian_state.linear() = human_orientation;
 
     } 
     else {

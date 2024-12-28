@@ -16,29 +16,7 @@ teleop_supervisor_node:
       - name: "exo_cartesian_planner"
         type: "fr3_teleop::DualGroupCartesianExoPlanner"
         planning_groups: ["dummy_left_arm", "dummy_right_arm"]
-        robot_center: [0.3, 0.5, 0.3]
-        robot_radius: 0.3
-        human_min: [-0.015661413757549744, -0.32595816302286174, -0.6365477124696857]
-        human_max: [0.6854064724897061, 0.6455462025449489, 0.2935474965544513]
-        human_min_orientation: [-1.92774397, -0.57242647, -1.19564712]
-        human_max_orientation: [1.76445706, 1.43573584, 2.39461868]
-        task_center: [0.3, -0.5, 0.3]
-        task_control_scale: 1.5
-        task_rotation_range:
-          roll: [-3.14159, 3.14159]
-          pitch: [-3.14159, 3.14159]
-          yaw: [-3.14159, 3.14159]
-        workspace_control_scale: 1.5
-        position_limits:
-          x: [-1.0, 1.0]
-          y: [-1.0, 1.0]
-          z: [-1.0, 1.0]
-        rotation_limits:
-          roll: [-3.0, 3.0]
-          pitch: [-3.0, 3.0]
-          yaw: [-3.0, 3.0]
-        position_filter_alpha: 0.3
-        rotation_filter_alpha: 0.3
+        
     
 
     planning_groups:
