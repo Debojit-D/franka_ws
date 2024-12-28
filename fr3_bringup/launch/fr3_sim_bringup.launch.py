@@ -25,7 +25,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
         get_package_share_directory('fr3_description'),
         'robots',
         "fr3",
-        "fr3" + '.urdf.xacro'
+        "fr3.urdf.xacro"
     )
 
     robot_description_config = xacro.process_file(
@@ -57,7 +57,6 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
 
 
 def prepare_launch_description():
-    # Configure ROS nodes for launch
     load_gripper_name = 'load_gripper'
     franka_hand_name = 'franka_hand'
 
