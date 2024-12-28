@@ -1,17 +1,3 @@
-# Copyright (c) 2024 Franka Robotics GmbH
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import os
 import xacro
 
@@ -48,7 +34,7 @@ def get_robot_description(context: LaunchContext, load_gripper, franka_hand):
             'hand': load_gripper_str,
             'ros2_control': 'true',
             'gazebo': 'true',
-            # 'gazebo_effort': 'true',
+            'gazebo_effort': 'true',
             'left_robot_ip': 'gazebo',
             'right_robot_ip': 'gazebo',
             'ee_id': franka_hand_str
