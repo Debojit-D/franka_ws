@@ -126,8 +126,12 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
     Eigen::Vector3d left_mapped_ee = left_human_ee;
     Eigen::Vector3d right_mapped_ee = right_human_ee;
 
-    // left_mapped_ee.z()+=0.8;
-    // right_mapped_ee.z()+=0.8; 
+    left_mapped_ee.z()-=0.5;
+    right_mapped_ee.z()-=0.5;
+    left_mapped_ee.y()*=1.2;
+    right_mapped_ee.y()*=1.2;
+    left_mapped_ee.x()*=1.2;
+    right_mapped_ee.x()*=1.2; 
     
     Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();

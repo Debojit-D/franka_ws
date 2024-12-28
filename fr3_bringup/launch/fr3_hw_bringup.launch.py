@@ -160,7 +160,6 @@ def launch_setup(context, *args, **kwargs):
 
     return [rviz_node] + launch_list
 
-
 def generate_launch_description():
 
     declared_arguments = []
