@@ -64,7 +64,7 @@ def launch_setup(context, *args, **kwargs):
             "ros2_control": ros2_control_val,
             "gazebo": "false",
             "ee_id": ee_id_val,
-            "left_robot_ip": "192.168.1.11",
+            "left_robot_ip": "192.168.1.11", 
             "right_robot_ip": "",
         },
     )
@@ -116,6 +116,27 @@ def launch_setup(context, *args, **kwargs):
     right_low_level_controller_params = os.path.join(
         controllers, "config", "fr3_right_low_level_controllers.yaml"
     )
+
+    gripper_config = os.path.join(
+        get_package_share_directory('franka_gripper'), 'config', 'franka_gripper_node.yaml'
+    )
+
+    left_gripper_node = Node(
+                package='franka_gripper',
+                executable='franka_gripper_node',
+                name=["fr3_left", '_gripper'],
+                namespace="fr3_left",
+                parameters=[{'robot_ip': "192.168.1.11", 'joint_names': ["fr3_left_finger_joint1", "fr3_left_finger_joint2"]}, gripper_config],
+    )
+
+    right_gripper_node = Node(
+                package='franka_gripper',
+                executable='franka_gripper_node',
+                name=["fr3_right", '_gripper'],
+                namespace="fr3_right",
+                parameters=[{'robot_ip': "192.168.1.12", 'joint_names': ["fr3_right_finger_joint1", "fr3_right_finger_joint2"]}, gripper_config],
+    )
+    
 
     # Main controller manager node
     left_control_node = Node(
@@ -170,6 +191,17 @@ def launch_setup(context, *args, **kwargs):
         
     )
 
+    load_left_gripper_controller = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "gripper_controller",
+            "-c",
+            "/fr3_left/controller_manager",
+        ],
+        
+    )
+
     load_right_joint_state_controller = Node(
         package="controller_manager",
         executable="spawner",
@@ -179,6 +211,18 @@ def launch_setup(context, *args, **kwargs):
             "/fr3_right/controller_manager",
         ],
     )
+
+    load_right_gripper_controller = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "gripper_controller",
+            "-c",
+            "/fr3_right/controller_manager",
+        ]        
+    )
+
+   
 
     # rviz
     rviz_file = os.path.join(bringup, "config", "bringup.rviz")
@@ -195,9 +239,13 @@ def launch_setup(context, *args, **kwargs):
         right_node_robot_state_publisher,
         left_control_node,
         right_control_node,
+        left_gripper_node,
+        right_gripper_node,
+        load_left_gripper_controller,
+        load_right_gripper_controller,
         load_left_joint_state_controller,
         load_right_joint_state_controller,
-        rviz_node,
+        # rviz_node,
     ]
 
 

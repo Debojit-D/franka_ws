@@ -52,7 +52,7 @@ controller_interface::return_type InitialStateController::update(
     msg.joint_names.push_back(arm_id_ + "_joint" + std::to_string(i+1));
     point.positions.push_back(initial_state_pos_(i));
   }
-  point.time_from_start.sec = 8;
+  point.time_from_start.sec = 3;
   msg.points.push_back(point);
 
   trajectory_publisher_->publish(msg);

@@ -194,11 +194,14 @@ hardware_interface::return_type FrankaHardwareInterface::write(const rclcpp::Tim
   }
 
   if (velocity_joint_interface_running_) {
+    std::cout << "\n\n\n velocity" << std::endl;
     robot_->writeOnce(hw_velocity_commands_);
   } else if (effort_interface_running_) {
+    std::cout << "\n\n\n effort" << std::endl;
     robot_->writeOnce(hw_effort_commands_);
   } else if (position_joint_interface_running_ && !first_position_update_ &&
              !initial_joint_position_update_) {
+    std::cout << "\n\n\n position" << std::endl;
     robot_->writeOnce(hw_position_commands_);
   } else if (velocity_cartesian_interface_running_ && elbow_command_interface_running_ &&
              !first_elbow_update_) {
