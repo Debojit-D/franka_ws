@@ -79,17 +79,16 @@ def load_arm(robot_ip: str, ee_id_val: str, is_left: bool):
     )
 
     # append joint state broadcaster
-    launch_list.append(
-        Node(
-            package="controller_manager",
-            executable="spawner",
-            arguments=[
-                "joint_state_broadcaster",
-                "-c",
-                controller_manager_arg
-            ]
-        )
+    joint_state_broadcaster = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "joint_state_broadcaster",
+            "-c",
+            controller_manager_arg
+        ]
     )
+    launch_list.append(joint_state_broadcaster)
 
     if (load_gripper_val == "true"):
         # append gripper node 
@@ -108,14 +107,19 @@ def load_arm(robot_ip: str, ee_id_val: str, is_left: bool):
 
         # append gripper controller 
         launch_list.append(
-            Node(
-                package="controller_manager",
-                executable="spawner",
-                arguments=[
-                    "gripper_controller",
-                    "-c",
-                    controller_manager_arg
-                ]
+            RegisterEventHandler(
+                event_handler=OnProcessExit(
+                    target_action=joint_state_broadcaster,
+                    on_exit=Node(
+                        package="controller_manager",
+                        executable="spawner",
+                        arguments=[
+                            "gripper_controller",
+                            "-c",
+                            controller_manager_arg
+                        ]
+                    )
+                )
             )
         )
 
@@ -132,13 +136,12 @@ def load_arm(robot_ip: str, ee_id_val: str, is_left: bool):
 
     return launch_list
 
-
-
 def launch_setup(context, *args, **kwargs):
 
     left_robot_ip = context.perform_substitution(LaunchConfiguration("left_robot_ip"))
     right_robot_ip = context.perform_substitution(LaunchConfiguration("right_robot_ip"))
     ee_id_val = context.perform_substitution(LaunchConfiguration("ee_id"))
+    rviz_val = context.perform_substitution(LaunchConfiguration("rviz")) == "true"
 
     launch_list = load_arm(left_robot_ip,
                                ee_id_val,
@@ -158,7 +161,10 @@ def launch_setup(context, *args, **kwargs):
         arguments=["-d", rviz_file],
     )
 
-    return [rviz_node] + launch_list
+    if (rviz_val):
+        launch_list.append(rviz_node)
+
+    return launch_list
 
 def generate_launch_description():
 
@@ -177,6 +183,14 @@ def generate_launch_description():
             name="right_robot_ip",
             default_value="",
             description="IP address of the right robot",
+        )
+    )
+
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            name="rviz",
+            default_value="true",
+            description="Launch rviz"
         )
     )
 
