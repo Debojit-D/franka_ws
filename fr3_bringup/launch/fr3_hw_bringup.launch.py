@@ -64,7 +64,7 @@ def launch_setup(context, *args, **kwargs):
             "ros2_control": ros2_control_val,
             "gazebo": "false",
             "ee_id": ee_id_val,
-            "left_robot_ip": "192.168.1.11", 
+            "left_robot_ip": "fake", 
             "right_robot_ip": "",
         },
     )
@@ -77,7 +77,7 @@ def launch_setup(context, *args, **kwargs):
             "gazebo": "false",
             "ee_id": ee_id_val,
             "left_robot_ip": "",
-            "right_robot_ip": "192.168.1.12", # TODO: make this a param
+            "right_robot_ip": "fake", # TODO: make this a param
         },
     )
 
@@ -123,7 +123,7 @@ def launch_setup(context, *args, **kwargs):
 
     left_gripper_node = Node(
                 package='franka_gripper',
-                executable='franka_gripper_node',
+                executable='fake_gripper_state_publisher.py',
                 name=["fr3_left", '_gripper'],
                 namespace="fr3_left",
                 parameters=[{'robot_ip': "192.168.1.11", 'joint_names': ["fr3_left_finger_joint1", "fr3_left_finger_joint2"]}, gripper_config],
@@ -131,7 +131,7 @@ def launch_setup(context, *args, **kwargs):
 
     right_gripper_node = Node(
                 package='franka_gripper',
-                executable='franka_gripper_node',
+                executable='fake_gripper_state_publisher.py',
                 name=["fr3_right", '_gripper'],
                 namespace="fr3_right",
                 parameters=[{'robot_ip': "192.168.1.12", 'joint_names': ["fr3_right_finger_joint1", "fr3_right_finger_joint2"]}, gripper_config],
@@ -239,13 +239,13 @@ def launch_setup(context, *args, **kwargs):
         right_node_robot_state_publisher,
         left_control_node,
         right_control_node,
-        left_gripper_node,
-        right_gripper_node,
-        load_left_gripper_controller,
-        load_right_gripper_controller,
+        # left_gripper_node,
+        # right_gripper_node,
+        # load_left_gripper_controller,
+        # load_right_gripper_controller,
         load_left_joint_state_controller,
         load_right_joint_state_controller,
-        # rviz_node,
+        rviz_node
     ]
 
 
