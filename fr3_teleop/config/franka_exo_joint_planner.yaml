@@ -15,13 +15,9 @@ teleop_supervisor_node:
         planning_groups: 
           - left_arm
           - right_arm
+          - left_gripper
+          - right_gripper
 
-      - name: "exo_cartesian_planner"
-        type: "fr3_teleop::DualGroupCartesianExoPlanner"
-        planning_groups: 
-          - "dummy_left_arm"
-          - "dummy_right_arm"
-        
     planning_groups:
       - group_name: "left_arm"
         group_type: "joint"

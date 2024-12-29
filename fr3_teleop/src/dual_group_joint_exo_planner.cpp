@@ -51,13 +51,13 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
 
     node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
     left_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/robot_description",  
+        "/fr3_left/robot_description",  
         rclcpp::QoS(rclcpp::KeepLast(1))
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
         std::bind(&DualGroupJointExoPlanner::leftRobotDescriptionCallback, this, std::placeholders::_1)
     );
     right_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/robot_description",  
+        "/fr3_right/robot_description",  
         rclcpp::QoS(rclcpp::KeepLast(1))
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
         std::bind(&DualGroupJointExoPlanner::rightRobotDescriptionCallback, this, std::placeholders::_1)
@@ -65,12 +65,12 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
 
 
     left_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "/joint_states",
+        "/fr3_left/joint_states",
         rclcpp::QoS(10),
         std::bind(&DualGroupJointExoPlanner::leftJointStateCallback, this, std::placeholders::_1)
     );
     right_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "/joint_states",
+        "/fr3_right/joint_states",
         rclcpp::QoS(10),
         std::bind(&DualGroupJointExoPlanner::rightJointStateCallback, this, std::placeholders::_1)
     );
@@ -301,7 +301,6 @@ void DualGroupJointExoPlanner::rightJointStateCallback(const sensor_msgs::msg::J
     }
     right_joint_seeds_set = true;
 }
-
 
 }
 
