@@ -44,10 +44,6 @@ controller_interface::return_type GripperController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& /*period*/) {
 
-  if (!got_teleop_motion) return controller_interface::return_type::OK;
-  gripper_->grasp(width, speed, force, 0.005, 0.005);
-  // std::cout<<"start to grasp"<<std::endl;
-  // gripper_->stop();
   return controller_interface::return_type::OK;
 }
 
@@ -89,6 +85,7 @@ CallbackReturn GripperController::on_activate(
   speed = 0.5; 
   force = 1.0; // newtons
               
+  prev_width = -1;
   gripper_->grasp(width, speed, force, 0.005, 0.005); // default grasp_epsilon
 
   return CallbackReturn::SUCCESS;
@@ -117,6 +114,16 @@ void GripperController::teleop_motion_plan_callback(
   }
 
   width = registered_group.positions[0];
+  if (prev_width != width) {
+    if (width == 0.0) {
+      gripper_->stop();
+    }else if (width > 0.0) {
+      gripper_->move(0.08, speed);
+    }else {
+      gripper_->move(0.0, speed);
+    }
+  }
+  prev_width = width;
   got_teleop_motion = true;
 }
 

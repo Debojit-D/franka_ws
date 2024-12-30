@@ -43,6 +43,7 @@ class GripperController : public controller_interface::ControllerInterface {
   void teleop_motion_plan_callback(const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg);
   bool got_teleop_motion;
   float width;
+  float prev_width;
   float speed;
   float force;
 };
