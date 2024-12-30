@@ -42,74 +42,26 @@ void DualGroupCartesianMetaPlanner::update(const TeleopData& data, std::map<std:
             continue;
         }
 
-        if (group.group_name == "left_arm") {
+        if (group.group_name == "dummy_left_arm") {
             updateArmState(data.left_wrist_pose, *cartesian_state, dt, "left_arm");
-        } else if (group.group_name == "right_arm") {
+        } else if (group.group_name == "dummy_right_arm") {
             updateArmState(data.right_wrist_pose, *cartesian_state, dt, "right_arm");
         } else {
             std::cerr << "Warning: Unknown group " << group.group_name << " for DualGroupCartesianMetaPlanner" << std::endl;
         }
     }
-
-    // Add any dual-arm coordination logic here
 }
 
 void DualGroupCartesianMetaPlanner::updateArmState(const std::optional<Eigen::Isometry3d>& wrist_pose, Eigen::Isometry3d& cartesian_state, double dt, std::string group_name) {
     if (wrist_pose.has_value()) {
-        cartesian_state = wrist_pose.value();
-    // Define the arm lengths
-    const double robot_arm_length = 0.55;  // Example length, adjust as needed
-    const double human_arm_length = 0.6;  // Example length, adjust as needed
-
-    // Calculate the scale factor
-    double scale_factor = robot_arm_length / human_arm_length;
-    // std::cout<<cartesian_state<<std::endl;
-
-    // Scale the wrist pose
-    // cartesian_state.translation() *= scale_factor;
-    // cartesian_state.translation().z() = cartesian_state.translation().z()+1 ;//- 0.4;
-    // cartesian_state.translation().x() = cartesian_state.translation().x();
-
-
-    if (group_name == "left_arm") {
-        std::cout << "Left arm" << std::endl;
-        std::cout << "Wrist pose: " << wrist_pose.value().translation().x() << ", " << wrist_pose.value().translation().y() << ", " << wrist_pose.value().translation().z() << std::endl;
-        
-    //  Create a circular trajectory along z
-        // static double time = 0.0;
-        // double radius = 0.1;
-        // cartesian_state.translation().x() = 0.3 + radius * std::cos(2 * M_PI * 1.3 * time);
-        // cartesian_state.translation().y() = 0.24 + radius * std::sin(2 * M_PI * 1.3 * time);
-        // cartesian_state.translation().z() = 0.3;
-        // time += dt;
-    }
-   if (group_name == "right_arm") {
-        std::cout << "Right arm" << std::endl;
-        std::cout << "Wrist pose: " << wrist_pose.value().translation().x() << ", " << wrist_pose.value().translation().y() << ", " << wrist_pose.value().translation().z() << std::endl;
-        // cartesian_state.translation().x() = wrist_pose.position.x;
-        // cartesian_state.translation().y() = wrist_pose.position.y;
-        // cartesian_state.translation().y() = wrist_pose.position.z
-
-        // Vary the cartesian_state with a sine function based on dt
-        // static double time = 0.0;
-        // double sine_variation = 0.1 * std::sin(2 * M_PI * 0.7 * time);
-        // cartesian_state.translation().x() = 0.2 ;//sine_variation;
-        // cartesian_state.translation().y() = -0.2;// + sine_variation;
-        // cartesian_state.translation().z() = 0.1 +sine_variation;
-
-        // // Vary the orientation (roll, pitch, yaw) by ±20 degrees
-        // double roll_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
-        // double pitch_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
-        // double yaw_variation = 20.0 * (M_PI / 180.0) * std::sin(2 * M_PI * 0.5 * time);
-
-        // Eigen::AngleAxisd rollAngle(roll_variation, Eigen::Vector3d::UnitX());
-        // Eigen::AngleAxisd pitchAngle(pitch_variation, Eigen::Vector3d::UnitY());
-        // Eigen::AngleAxisd yawAngle(yaw_variation, Eigen::Vector3d::UnitZ());
-
-        // cartesian_state.rotate(yawAngle * pitchAngle * rollAngle);
-
-        // time += dt;
-    }
+        Eigen::Vector3d human_position = wrist_pose.value().translation();
+        Eigen::Vector3d mapped_position = human_position;
+        mapped_position.z()-=0.8;
+        mapped_position.y()*=1.2;
+        mapped_position.x()*=1.2;
+        cartesian_state.translation() = mapped_position;
+        Eigen::Matrix3d human_orientation = wrist_pose.value().rotation();
+        cartesian_state.linear() = human_orientation;
 
     } 
     else {

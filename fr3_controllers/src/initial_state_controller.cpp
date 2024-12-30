@@ -52,7 +52,7 @@ controller_interface::return_type InitialStateController::update(
     msg.joint_names.push_back(arm_id_ + "_joint" + std::to_string(i+1));
     point.positions.push_back(initial_state_pos_(i));
   }
-  point.time_from_start.sec = 8;
+  point.time_from_start.sec = 3;
   msg.points.push_back(point);
 
   trajectory_publisher_->publish(msg);
@@ -84,16 +84,7 @@ CallbackReturn InitialStateController::on_configure(
       std::bind(&InitialStateController::teleop_motion_plan_callback, this, std::placeholders::_1)
   );
 
-  auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
-  parameters_client->wait_for_service();
-  auto future = parameters_client->get_parameters({"robot_description"});
-  auto result = future.get();
-  if (!result.empty()) {
-    robot_description_ = result[0].value_to_string();
-  } else {
-    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
-  }
+  
 
   return CallbackReturn::SUCCESS;
 }

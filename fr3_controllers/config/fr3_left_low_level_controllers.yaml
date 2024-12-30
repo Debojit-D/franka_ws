@@ -23,6 +23,9 @@
     initial_state_controller:
       type: "fr3_controllers/InitialStateController"
 
+    gripper_controller:
+      type: "fr3_controllers/GripperController"
+
 /fr3_left/joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
@@ -123,3 +126,9 @@
   ros__parameters:
     arm_id: "fr3_left"
     link_to: "fr3_left/joint_trajectory_controller" 
+    
+
+/fr3_left/gripper_controller:
+  ros__parameters:
+    arm_id: "fr3_left"
+    robot_ip: "192.168.1.11"

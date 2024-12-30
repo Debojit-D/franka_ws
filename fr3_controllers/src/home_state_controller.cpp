@@ -89,18 +89,7 @@ CallbackReturn HomeStateController::on_configure(
     home_state_pos_(i) = home_state_pos[i];
   }
 
-  auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
-  parameters_client->wait_for_service();
-
-  auto future = parameters_client->get_parameters({"robot_description"});
-  auto result = future.get();
-  if (!result.empty()) {
-    robot_description_ = result[0].value_to_string();
-  } else {
-    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
-  }
-
+  
   return CallbackReturn::SUCCESS;
 }
 
