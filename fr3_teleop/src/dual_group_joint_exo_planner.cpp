@@ -224,11 +224,11 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
 
     auto *left_gripper_width = static_cast<std::vector<double>*>(planned_states["left_gripper"]);
     left_gripper_width->clear();
-    left_gripper_width->push_back(0.08 * (1 - data.left_gripper.value().width));
+    left_gripper_width->push_back(0.08*std::sin(M_PI_4*time_));
 
     auto *right_gripper_width = static_cast<std::vector<double>*>(planned_states["right_gripper"]);
     right_gripper_width->clear();
-    right_gripper_width->push_back(0.08 * (1 - data.right_gripper.value().width));
+    right_gripper_width->push_back(0.08*std::sin(M_PI_4*time_));
 
     time_ += dt_;
 }

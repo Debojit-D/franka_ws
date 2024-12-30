@@ -91,19 +91,6 @@ def load_arm(robot_ip: str, ee_id_val: str, is_left: bool):
     launch_list.append(joint_state_broadcaster)
 
     if (load_gripper_val == "true"):
-        # append gripper node 
-        launch_list.append(
-            Node(
-                package="franka_gripper",
-                executable=gripper_executable,
-                name=[arm_id, "_gripper"],
-                namespace=arm_id,
-                parameters=[{
-                    "robot_ip": robot_ip,
-                    "joint_names": gripper_joint_names
-                }]
-            )
-        )
 
         # append gripper controller 
         launch_list.append(

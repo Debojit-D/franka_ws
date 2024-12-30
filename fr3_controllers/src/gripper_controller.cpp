@@ -46,7 +46,8 @@ controller_interface::return_type GripperController::update(
 
   if (!got_teleop_motion) return controller_interface::return_type::OK;
   gripper_->grasp(width, speed, force, 0.005, 0.005);
-
+  // std::cout<<"start to grasp"<<std::endl;
+  // gripper_->stop();
   return controller_interface::return_type::OK;
 }
 
@@ -66,17 +67,7 @@ CallbackReturn GripperController::on_configure(
   
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
   robot_ip_ = get_node()->get_parameter("robot_ip").as_string();
-  auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
-  parameters_client->wait_for_service();
-
-  auto future = parameters_client->get_parameters({"robot_description"});
-  auto result = future.get();
-  if (!result.empty()) {
-    robot_description_ = result[0].value_to_string();
-  } else {
-    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
-  }
+  
 
   // create the subscriber for teleop_motion_plan
   motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(

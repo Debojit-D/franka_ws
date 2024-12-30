@@ -30,7 +30,7 @@
 /fr3_right/joint_position_controller:
   ros__parameters:
     arm_id: "fr3_right"
-    gazebo: false
+    gazebo: true
   
   
 /fr3_right/joint_impedance_controller:
@@ -131,3 +131,5 @@
 /fr3_right/gripper_controller:
   ros__parameters:
     arm_id: "fr3_right"
+    robot_ip: "192.168.1.12"
+    
