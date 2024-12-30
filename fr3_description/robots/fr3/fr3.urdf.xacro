@@ -23,9 +23,10 @@
 
   <!-- IP address or hostname of the robot" -->
 
-  <xacro:arg name="left_robot_ip" default="fake" />
+  <!-- <xacro:arg name="left_robot_ip" default="192.168.1.11" /> -->
+  <xacro:arg name="left_robot_ip" default="" />
 
-  <xacro:arg name="right_robot_ip" default="192.168.1.12" />
+  <xacro:arg name="right_robot_ip" default="" />
 
   <!-- Should a fake hardware be used? -->
   <!-- <xacro:arg name="use_fake_hardware" default="false" />
@@ -41,7 +42,6 @@
   <xacro:property name="has_left" value="$(arg left_robot_ip)"/>
   <xacro:property name="has_right" value="$(arg right_robot_ip)"/>
 
-  <!-- Use "base" as the global frame for now -->
   <xacro:unless value="$(arg gazebo)">
     <link name="world"></link>
 
@@ -124,7 +124,7 @@
   <xacro:if value="$(arg gazebo)">
     <gazebo>
       <plugin filename="franka_ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
-        <parameters>$(find fr3_controllers)/config/low_level_controllers.yaml</parameters>
+        <parameters>$(find fr3_controllers)/config/gazebo_controllers.yaml</parameters>
       </plugin>
     </gazebo>
   </xacro:if>

@@ -56,10 +56,12 @@ controller_interface::return_type JointImpedanceController::update(
   Vector7d q_goal = initial_q_;
   elapsed_time_ = elapsed_time_ + period.seconds();
 
-  int alpha = 0.9;
+  int alpha = 0.0;
 
   for (int i = 0; i < num_joints; ++i) {
-    q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
+    // q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
+    q_goal(i) = q_(i)* alpha + (1 - alpha) * q_goal_(i);
+
   }
 
   const double kAlpha = 0.99;
@@ -120,19 +122,7 @@ CallbackReturn JointImpedanceController::on_configure(
   }
   dq_filtered_.setZero();
 
-  auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
-  parameters_client->wait_for_service();
 
-  auto future = parameters_client->get_parameters({"robot_description"});
-  auto result = future.get();
-  if (!result.empty()) {
-    robot_description_ = result[0].value_to_string();
-  } else {
-    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
-  }
-
-  // arm_id_ = robot_utils::getRobotNameFromDescription(robot_description_, get_node()->get_logger());
 
   return CallbackReturn::SUCCESS;
 }

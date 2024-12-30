@@ -5,13 +5,26 @@
 #define SIN_PI4 0.7071067811865476
 #define COS_3PI8 0.38268343236508984
 #define SIN_3PI8 0.9238795325112867
+#define COS_PI8 0.9238795325112867
+#define SIN_PI8 0.3826834323650898
 
-Eigen::Quaterniond constant_gripper_rotation(Eigen::Quaterniond input_quaternion) {
+namespace gripper_rotation {
+
+Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(COS_PI4, SIN_PI4, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, SIN_3PI8);
+        Eigen::Quaterniond(COS_3PI8, 0.0, SIN_3PI8, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, -SIN_3PI8);
+
     return result;
 }
+
+Eigen::Quaterniond right(Eigen::Quaterniond input_quaternion) {
+    Eigen::Quaterniond result = input_quaternion * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, SIN_3PI8, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, -SIN_3PI8);
+    return result;
+}
+};
 
 namespace fr3_teleop {
 
@@ -32,22 +45,35 @@ void DualGroupJointExoPlanner::configure(const TeleopPlannerConfig& config) {
         rclcpp::init(0, nullptr);
     }
 
-    joint_seeds_set = false;
+    left_joint_seeds_set = false;
+    right_joint_seeds_set = false;
     left_joint_seed_ = KDL::JntArray(7);
     right_joint_seed_ = KDL::JntArray(7);
 
     node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
-    robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
-        "/robot_description",  
+    left_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/fr3_left/robot_description",  
         rclcpp::QoS(rclcpp::KeepLast(1))
             .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
-        std::bind(&DualGroupJointExoPlanner::robotDescriptionCallback, this, std::placeholders::_1)
+        std::bind(&DualGroupJointExoPlanner::leftRobotDescriptionCallback, this, std::placeholders::_1)
+    );
+    right_robot_description_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/fr3_right/robot_description",  
+        rclcpp::QoS(rclcpp::KeepLast(1))
+            .durability(RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL), 
+        std::bind(&DualGroupJointExoPlanner::rightRobotDescriptionCallback, this, std::placeholders::_1)
     );
 
-    joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "/joint_states",
+
+    left_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
+        "/fr3_left/joint_states",
         rclcpp::QoS(10),
-        std::bind(&DualGroupJointExoPlanner::jointStateCallback, this, std::placeholders::_1)
+        std::bind(&DualGroupJointExoPlanner::leftJointStateCallback, this, std::placeholders::_1)
+    );
+    right_joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
+        "/fr3_right/joint_states",
+        rclcpp::QoS(10),
+        std::bind(&DualGroupJointExoPlanner::rightJointStateCallback, this, std::placeholders::_1)
     );
 
 }
@@ -89,7 +115,7 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         return;
     }
 
-    if (!joint_seeds_set) {
+    if (!left_joint_seeds_set || !right_joint_seeds_set) {
         std::cout << "Waiting for initial joint states" << std::endl;
         return ;
     }
@@ -101,18 +127,20 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
 
     left_mapped_ee.z()+=0.8;
     right_mapped_ee.z()+=0.8; 
-    
+
+    left_mapped_ee.x() *= 1.5;
+    right_mapped_ee.x() *= 1.5;
+
+    left_mapped_ee.y() *= 1.5;
+    right_mapped_ee.y() *= 1.5;
+
     Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
     Eigen::Quaterniond left_quat(left_rotation_mat);
     Eigen::Quaterniond right_quat(right_rotation_mat);
 
-    time_ += dt_;
-    // double angle = 0.3 * std::sin(M_PI_2 * time_);
-    // left_quat = Eigen::Quaterniond(std::cos(angle/2), std::sin(angle/2), 0.0, 0.0);
-
-    // left_quat = constant_gripper_rotation(left_quat);
-    // right_quat = constant_gripper_rotation(right_quat);
+    left_quat = gripper_rotation::left(left_quat);
+    right_quat = gripper_rotation::right(right_quat);
 
     const KDL::Frame left_target_pose (
         KDL::Rotation::Quaternion(
@@ -157,8 +185,30 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
         left_joint_state->clear();
         right_joint_state->clear();
 
+
+        std::vector<double> max_limits = {
+            2.7437,  // Joint 1
+            1.7837,  // Joint 2
+            2.9007,  // Joint 3
+            -0.1518, // Joint 4
+            2.8065,  // Joint 5
+            4.5169,  // Joint 6
+            3.0159   // Joint 7
+        };
+
+        std::vector<double> min_limits = {
+            -2.7437, // Joint 1
+            -1.7837, // Joint 2
+            -2.9007, // Joint 3
+            -3.0421, // Joint 4
+            -2.8065, // Joint 5
+            0.5445,  // Joint 6
+            -3.0159  // Joint 7
+        };
         for (int i = 0; i < left_result.rows(); ++i) {
-            left_joint_state->push_back(left_result(i));
+
+            double clipped_value = std::clamp(left_result(i), min_limits[i]+0.3, max_limits[i]-0.3);
+            left_joint_state->push_back(clipped_value);
         }
 
         for (int i = 0; i < right_result.rows(); ++i) {
@@ -171,9 +221,20 @@ void DualGroupJointExoPlanner::update(const TeleopData& data, std::map<std::stri
             std::cout << "right IK failed" << std::endl;
         }
     }
+
+
+    auto *left_gripper_width = static_cast<std::vector<double>*>(planned_states["left_gripper"]);
+    left_gripper_width->clear();
+    left_gripper_width->push_back(data.left_gripper.value().width);
+
+    auto *right_gripper_width = static_cast<std::vector<double>*>(planned_states["right_gripper"]);
+    right_gripper_width->clear();
+    right_gripper_width->push_back(data.right_gripper.value().width);
+
+    time_ += dt_;
 }
 
-void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
+void DualGroupJointExoPlanner::leftRobotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
 
     // Parse URDF and create KDL tree
     urdf::Model urdf_model;
@@ -188,37 +249,58 @@ void DualGroupJointExoPlanner::robotDescriptionCallback(const std_msgs::msg::Str
         return;
     }
 
-    std::cout << left_base_frame_ << ", " << left_ee_frame_ << std::endl;
-
     // Extract chains for both arms using the parameters
     if (!kdl_tree.getChain(left_base_frame_, left_ee_frame_, left_arm_.chain)) {
         std::cerr << "Failed to get left arm chain from " << left_base_frame_ << " to " << left_ee_frame_ << std::endl;
         return;
     }
+    initializeSolvers(left_arm_);
+    std::cout << "Successfully initialized left chain" << std::endl;
+}
+
+void DualGroupJointExoPlanner::rightRobotDescriptionCallback(const std_msgs::msg::String::SharedPtr msg) {
+
+    // Parse URDF and create KDL tree
+    urdf::Model urdf_model;
+    if (!urdf_model.initString(msg->data)) {
+        std::cerr << "Failed to parse URDF" << std::endl;
+        return;
+    }
+
+    KDL::Tree kdl_tree;
+    if (!kdl_parser::treeFromUrdfModel(urdf_model, kdl_tree)) {
+        std::cerr << "Failed to construct KDL tree" << std::endl;
+        return;
+    }
+
     if (!kdl_tree.getChain(right_base_frame_, right_ee_frame_, right_arm_.chain)) {
         std::cerr << "Failed to get right arm chain from " << right_base_frame_ << " to " << right_ee_frame_ << std::endl;
         return;
     }
 
-    // Initialize solvers for both arms
-    initializeSolvers(left_arm_);
     initializeSolvers(right_arm_);
-
-
-    std::cout << "Successfully initialized IK solvers for both arms" << std::endl;
+    std::cout << "Successfully initialized right chain" << std::endl;
 }
 
-void DualGroupJointExoPlanner::jointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg) {
+void DualGroupJointExoPlanner::leftJointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg) {
 
     for (int i = 0; i < msg->name.size(); ++i) {
         int idx = msg->name[i][msg->name[i].size()-1] - '1';
-        if (msg->name[i].find("left") != std::string::npos) {
-            left_joint_seed_(idx) = msg->position[i];
-        }else {
-            right_joint_seed_(idx) = msg->position[i];
-        }
+        if (msg->name[i].find("left") != std::string::npos) 
+          left_joint_seed_(idx) = msg->position[i];
     }
-    joint_seeds_set = true;
+    left_joint_seeds_set = true;
+}
+
+
+void DualGroupJointExoPlanner::rightJointStateCallback(const sensor_msgs::msg::JointState::SharedPtr msg) {
+
+    for (int i = 0; i < msg->name.size(); ++i) {
+        int idx = msg->name[i][msg->name[i].size()-1] - '1';
+        if (msg->name[i].find("right") != std::string::npos) 
+          right_joint_seed_(idx) = msg->position[i];
+    }
+    right_joint_seeds_set = true;
 }
 
 }

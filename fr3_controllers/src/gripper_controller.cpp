@@ -27,25 +27,30 @@ namespace fr3_controllers {
 controller_interface::InterfaceConfiguration
 GripperController::command_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
+  config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
+
   return config;
 }
 
 controller_interface::InterfaceConfiguration
 GripperController::state_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
+  config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
+
   return config;
 }
 
 controller_interface::return_type GripperController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& /*period*/) {
-  // calling the action service here
+
   return controller_interface::return_type::OK;
 }
 
 CallbackReturn GripperController::on_init() {
   try {
     auto_declare<std::string>("arm_id", "");
+    auto_declare<std::string>("robot_ip", "");
   } catch (const std::exception& e) {
     fprintf(stderr, "Exception thrown during init stage with message: %s \n", e.what());
     return CallbackReturn::ERROR;
@@ -55,26 +60,71 @@ CallbackReturn GripperController::on_init() {
 
 CallbackReturn GripperController::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
+  
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
-  auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
-  parameters_client->wait_for_service();
+  robot_ip_ = get_node()->get_parameter("robot_ip").as_string();
+  
 
-  auto future = parameters_client->get_parameters({"robot_description"});
-  auto result = future.get();
-  if (!result.empty()) {
-    robot_description_ = result[0].value_to_string();
-  } else {
-    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
-  }
+  // create the subscriber for teleop_motion_plan
+  motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(
+      "/teleop_motion_plan", 
+      rclcpp::SystemDefaultsQoS(),
+      std::bind(&GripperController::teleop_motion_plan_callback, this, std::placeholders::_1)
+  );
+
+  // create in instance of franka::gripper
+  gripper_ = std::make_unique<franka::Gripper>(robot_ip_);
 
   return CallbackReturn::SUCCESS;
 }
 
 CallbackReturn GripperController::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
+  
+  width = 0.0;
+  speed = 0.5; 
+  force = 1.0; // newtons
+              
+  prev_width = -1;
+  gripper_->grasp(width, speed, force, 0.005, 0.005); // default grasp_epsilon
 
   return CallbackReturn::SUCCESS;
+}
+
+void GripperController::teleop_motion_plan_callback(
+    const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg) {
+
+  
+  teleop_interfaces::msg::JointGroup registered_group;
+
+  if (arm_id_ == "fr3_left") {
+    for (auto& group: msg->joint_group_plans) {
+      if (group.group_name == "left_gripper") {
+        registered_group = group;
+        break;
+      }
+    }
+  }else {
+    for (auto& group: msg->joint_group_plans) {
+      if (group.group_name == "right_gripper") {
+        registered_group = group;
+        break;
+      }
+    }
+  }
+
+  width = registered_group.positions[0];
+  if (prev_width != width) {
+    if (width == 0.0) {
+      gripper_->stop();
+    }else if (width > 0.0) {
+      gripper_->move(0.08, speed);
+    }else {
+      gripper_->move(0.0, speed);
+    }
+  }
+  prev_width = width;
+  got_teleop_motion = true;
 }
 
 
