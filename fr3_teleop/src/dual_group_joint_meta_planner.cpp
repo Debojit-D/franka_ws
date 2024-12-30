@@ -12,8 +12,9 @@ namespace gripper_rotation {
 
 Eigen::Quaterniond left(Eigen::Quaterniond input_quaternion) {
     Eigen::Quaterniond result = input_quaternion * 
-        Eigen::Quaterniond(0.0, 1.0, 0.0, 0.0) * 
-        Eigen::Quaterniond(COS_PI8, 0.0, 0.0, SIN_PI8);
+        Eigen::Quaterniond(COS_3PI8, 0.0, SIN_3PI8, 0.0) * 
+        Eigen::Quaterniond(COS_3PI8, 0.0, 0.0, -SIN_3PI8);
+
     return result;
 }
 
@@ -126,12 +127,12 @@ void DualGroupJointMetaPlanner::update(const TeleopData& data, std::map<std::str
     Eigen::Vector3d left_mapped_ee = left_human_ee;
     Eigen::Vector3d right_mapped_ee = right_human_ee;
 
-    left_mapped_ee.z()-=0.65;
-    right_mapped_ee.z()-=0.65;
-    left_mapped_ee.y()*=1.2;
-    right_mapped_ee.y()*=1.2;
-    left_mapped_ee.x()*=1.2;
-    right_mapped_ee.x()*=1.2; 
+    left_mapped_ee.z()-=0.60;
+    right_mapped_ee.z()-=0.60;
+    left_mapped_ee.y()*=1.3;
+    right_mapped_ee.y()*=1.3;
+    left_mapped_ee.x()*=1.3;
+    right_mapped_ee.x()*=1.3; 
     
     Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
     Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
