@@ -117,6 +117,11 @@ install(
   DESTINATION lib
 )
 
+install(PROGRAMS
+  scripts/rotation_mapping.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # Install include directories
 install(
   DIRECTORY
