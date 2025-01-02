@@ -25,7 +25,7 @@ using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface
 
 namespace fr3_controllers {
 
-class JointImpedanceFreezeController : public controller_interface::ControllerInterface {
+class IdleStateController : public controller_interface::ControllerInterface {
  public:
   using Vector7d = Eigen::Matrix<double, 7, 1>;
   [[nodiscard]] controller_interface::InterfaceConfiguration command_interface_configuration()

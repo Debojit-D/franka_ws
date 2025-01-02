@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <fr3_controllers/joint_impedance_freeze_controller.hpp>
+#include <fr3_controllers/idle_state_controller.hpp>
 #include <fr3_controllers/robot_utils.hpp>
 
 #include <cassert>
@@ -25,7 +25,7 @@
 namespace fr3_controllers {
 
 controller_interface::InterfaceConfiguration
-JointImpedanceFreezeController::command_interface_configuration() const {
+IdleStateController::command_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
 
@@ -36,7 +36,7 @@ JointImpedanceFreezeController::command_interface_configuration() const {
 }
 
 controller_interface::InterfaceConfiguration
-JointImpedanceFreezeController::state_interface_configuration() const {
+IdleStateController::state_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
   for (int i = 1; i <= num_joints; ++i) {
@@ -46,7 +46,7 @@ JointImpedanceFreezeController::state_interface_configuration() const {
   return config;
 }
 
-controller_interface::return_type JointImpedanceFreezeController::update(
+controller_interface::return_type IdleStateController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& period) {
   Vector7d q_goal = q_;
@@ -62,7 +62,7 @@ controller_interface::return_type JointImpedanceFreezeController::update(
   return controller_interface::return_type::OK;
 }
 
-CallbackReturn JointImpedanceFreezeController::on_init() {
+CallbackReturn IdleStateController::on_init() {
   try {
     auto_declare<std::string>("arm_id", "");
     auto_declare<std::vector<double>>("k_gains", {});
@@ -74,7 +74,7 @@ CallbackReturn JointImpedanceFreezeController::on_init() {
   return CallbackReturn::SUCCESS;
 }
 
-CallbackReturn JointImpedanceFreezeController::on_configure(
+CallbackReturn IdleStateController::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
   auto k_gains = get_node()->get_parameter("k_gains").as_double_array();
@@ -106,7 +106,7 @@ CallbackReturn JointImpedanceFreezeController::on_configure(
   return CallbackReturn::SUCCESS;
 }
 
-CallbackReturn JointImpedanceFreezeController::on_activate(
+CallbackReturn IdleStateController::on_activate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   updateJointStates();
   dq_filtered_.setZero();
@@ -115,7 +115,7 @@ CallbackReturn JointImpedanceFreezeController::on_activate(
   return CallbackReturn::SUCCESS;
 }
 
-void JointImpedanceFreezeController::updateJointStates() {
+void IdleStateController::updateJointStates() {
   for (auto i = 0; i < num_joints; ++i) {
     const auto& position_interface = state_interfaces_.at(2 * i);
     const auto& velocity_interface = state_interfaces_.at(2 * i + 1);
@@ -131,5 +131,5 @@ void JointImpedanceFreezeController::updateJointStates() {
 }  // namespace fr3_controllers
 #include "pluginlib/class_list_macros.hpp"
 // NOLINTNEXTLINE
-PLUGINLIB_EXPORT_CLASS(fr3_controllers::JointImpedanceFreezeController,
+PLUGINLIB_EXPORT_CLASS(fr3_controllers::IdleStateController,
                        controller_interface::ControllerInterface)
