@@ -47,7 +47,7 @@ controller_manager:
 left_joint_position_controller:
   ros__parameters:
     arm_id: "fr3_left"
-    gazebo: true
+    real_hardware: false
   
 left_joint_impedance_controller:
   ros__parameters:
@@ -148,7 +148,7 @@ left_initial_state_controller:
 right_joint_position_controller:
   ros__parameters:
     arm_id: "fr3_right"
-    gazebo: true
+    real_hardware: false
   
   
 right_joint_impedance_controller:

@@ -38,7 +38,7 @@ controller_interface::InterfaceConfiguration
 JointPositionController::state_interface_configuration() const {
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
-  if (!is_gazebo_) {
+  if (real_hardware_) {
     for (int i = 1; i <= num_joints; ++i) {
       config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/" +
                              k_HW_IF_INITIAL_POSITION);
@@ -71,7 +71,7 @@ controller_interface::return_type JointPositionController::update(
 
 CallbackReturn JointPositionController::on_init() {
   try {
-    auto_declare<bool>("gazebo", false);
+    auto_declare<bool>("real_hardware", false);
     auto_declare<std::string>("robot_description", "");
   } catch (const std::exception& e) {
     fprintf(stderr, "Exception thrown during init stage with message: %s \n", e.what());
@@ -82,7 +82,7 @@ CallbackReturn JointPositionController::on_init() {
 
 CallbackReturn JointPositionController::on_configure(
     const rclcpp_lifecycle::State& /*previous_state*/) {
-  is_gazebo_ = get_node()->get_parameter("gazebo").as_bool();
+  real_hardware_ = get_node()->get_parameter("real_hardware").as_bool();
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
 
   motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(

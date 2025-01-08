@@ -27,6 +27,7 @@ find_package(moveit_core REQUIRED)
 find_package(moveit_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
 find_package(teleop_interfaces REQUIRED)
+find_package(geometric_shapes REQUIRED)
 
 add_library(
         ${PROJECT_NAME}
@@ -37,8 +38,6 @@ add_library(
         src/home_state_controller.cpp
         src/initial_state_controller.cpp
         src/gripper_controller.cpp
-
-
 )
 
 target_include_directories(
@@ -60,6 +59,7 @@ ament_target_dependencies(
         moveit_msgs
         trajectory_msgs
         teleop_interfaces
+        geometric_shapes
 )
 
 pluginlib_export_plugin_description_file(

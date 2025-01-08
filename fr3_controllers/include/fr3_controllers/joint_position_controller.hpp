@@ -45,7 +45,7 @@ class JointPositionController : public controller_interface::ControllerInterface
 
  private:
   std::string arm_id_;
-  bool is_gazebo_{false};
+  bool real_hardware_{true};
   std::string robot_description_;
   const int num_joints = 7;
   Vector7d joint_angles_;
