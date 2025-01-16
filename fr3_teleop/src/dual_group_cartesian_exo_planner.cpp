@@ -94,6 +94,9 @@ void DualGroupCartesianExoPlanner::updateArmState(
         Eigen::Vector3d human_position = wrist_pose.value().translation();
         Eigen::Vector3d mapped_position = human_position;
         mapped_position.z() += 0.8;
+        mapped_position.x() *= 1.6;
+        mapped_position.y() *= 1.6;
+
 
         cartesian_state.translation() = mapped_position;
 

@@ -4,9 +4,9 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 def generate_launch_description():
-    arg1 = DeclareLaunchArgument('path', default_value='')
+    arg1 = DeclareLaunchArgument('path', default_value='/home/deto/fr3_ws')
     arg2 = DeclareLaunchArgument('franka_ee_frame', default_value='fr3_left_link8')
-    arg3 = DeclareLaunchArgument('exo_ee_frame', default_value='exo_left_link8')
+    arg3 = DeclareLaunchArgument('exo_ee_frame', default_value='exo_left_8')
 
     node = Node(
         package='fr3_teleop',
@@ -20,5 +20,5 @@ def generate_launch_description():
         ],
     )
 
-    return LaunchDescription([arg1, arg2, arg3, node])
+    return LaunchDescription([arg1, arg2, arg3, node])  
 

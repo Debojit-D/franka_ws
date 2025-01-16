@@ -1,0 +1,5 @@
+<library path="dual_group_joint_mapped_exo_planner">
+  <class type="fr3_teleop::DualGroupJointMappedExoPlanner" base_class_type="teleop_core::TeleopPlanner">
+    <description>A dual group joint exo planner.</description>
+  </class>
+</library>

@@ -51,6 +51,23 @@ install(DIRECTORY
   DESTINATION share/${PROJECT_NAME}
 )
 
+#################################### Shared library for the dual group joint mapped exo planner #######################################
+add_library(dual_group_joint_mapped_exo_planner SHARED
+  src/dual_group_joint_mapped_exo_planner.cpp
+)
+
+ament_target_dependencies(dual_group_joint_mapped_exo_planner
+  pluginlib
+  rclcpp
+  ${THIS_PACKAGE_INCLUDE_DEPENDS}
+)
+
+install(
+  TARGETS
+  dual_group_joint_mapped_exo_planner
+  DESTINATION lib
+)
+
 #################################### Shared library for the dual group joint exo planner #######################################
 add_library(dual_group_joint_exo_planner SHARED
   src/dual_group_joint_exo_planner.cpp
@@ -137,12 +154,15 @@ ament_export_libraries(
   dual_group_cartesian_meta_planner
   dual_group_joint_exo_planner
   dual_group_joint_meta_planner
+  dual_group_joint_mapped_exo_planner
+
 )
 
 pluginlib_export_plugin_description_file(teleop_core dual_group_cartesian_exo_planner.xml)
 pluginlib_export_plugin_description_file(teleop_core dual_group_cartesian_meta_planner.xml)
 pluginlib_export_plugin_description_file(teleop_core dual_group_joint_exo_planner.xml)
 pluginlib_export_plugin_description_file(teleop_core dual_group_joint_meta_planner.xml)
+pluginlib_export_plugin_description_file(teleop_core dual_group_joint_mapped_exo_planner.xml)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
