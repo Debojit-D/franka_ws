@@ -17,10 +17,13 @@ teleop_supervisor_node:
           - right_arm
           - left_gripper
           - right_gripper
+        gazebo: false
 
       - name: "exo_cartesian_planner"
         type: "fr3_teleop::DualGroupCartesianExoPlanner"
         planning_groups: ["dummy_left_arm", "dummy_right_arm"]
+        gazebo: false
+
 
     planning_groups:
 

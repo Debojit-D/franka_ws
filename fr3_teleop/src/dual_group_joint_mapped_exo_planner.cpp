@@ -24,7 +24,7 @@ void DualGroupJointMappedExoPlanner::configure(const TeleopPlannerConfig& config
         rclcpp::init(0, nullptr);
     }
 
-    left_joint_seeds_set = false;
+     left_joint_seeds_set = false;
     right_joint_seeds_set = false;
 
     node_ = std::make_shared<rclcpp::Node>("dual_group_joint_exo_planner_node", "/dummy");
@@ -63,19 +63,7 @@ void DualGroupJointMappedExoPlanner::init() {
 
 void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std::string, void*>& planned_states, double dt, int sequence_number) {
 
-    rclcpp::spin_some(node_);
-
-    if (!left_joint_seeds_set || !right_joint_seeds_set) {
-        std::cout << "Waiting for franka initial joint states" << std::endl;
-        return ;
-    }
-
-    Eigen::Vector3d left_human_ee = data.left_wrist_pose.value().translation();
-    Eigen::Vector3d right_human_ee = data.right_wrist_pose.value().translation();
-
-    Eigen::Matrix3d left_rotation_mat = data.left_wrist_pose.value().linear();
-    Eigen::Matrix3d right_rotation_mat = data.right_wrist_pose.value().linear();
-
+  
 
         auto *left_joint_state = static_cast<std::vector<double>*>(planned_states["left_arm"]);
         auto *right_joint_state = static_cast<std::vector<double>*>(planned_states["right_arm"]);
@@ -108,46 +96,65 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
         std::vector<double> left_states(7);
         std::vector<double> right_states(7);
     
-        // right_states[0] = data.right_controller_joint_states.value().coeff(0);
-        // right_states[1] = data.right_controller_joint_states.value().coeff(1);
-        // right_states[2] = data.right_controller_joint_states.value().coeff(2);
-        // right_states[3] = data.right_controller_joint_states.value().coeff(4);
-        // right_states[4] = data.right_controller_joint_states.value().coeff(5);
-        // right_states[5] = data.right_controller_joint_states.value().coeff(6);
-        // right_states[6] = data.right_controller_joint_states.value().coeff(7);
+    if (data.left_controller_joint_states.has_value()) 
+    {
+    const Eigen::VectorXd& left_joint_states = *data.left_controller_joint_states;
+    
+    if (left_joint_states.size() > 0) {
 
-        left_states[0] = -1.0*(data.left_controller_joint_states.value().coeff(0))+1.54;
-        left_states[1] = -1.0*(data.left_controller_joint_states.value().coeff(1)-1.54);
-        left_states[2] = -1.0*(data.left_controller_joint_states.value().coeff(2));
-        left_states[3] = data.left_controller_joint_states.value().coeff(4)-1.54-1.7-0.0;//(std::abs(1.54-data.left_controller_joint_states.value().coeff(1)));
-        left_states[4] = data.left_controller_joint_states.value().coeff(5);
-        left_states[5] = -1.0*(data.left_controller_joint_states.value().coeff(6))+1.54;
-        left_states[6] = -1.0*data.left_controller_joint_states.value().coeff(7);
+        left_states[0] = -1.0*(left_joint_states.coeff(0))+1.54;
+        left_states[1] = -1.0*(left_joint_states.coeff(1)-1.54);
+        left_states[2] = -1.0*(left_joint_states.coeff(2));
+        left_states[3] = left_joint_states.coeff(4)-1.54-1.7-0.0;//(std::abs(1.54-left_joint_states.coeff(1)));
+        left_states[4] = left_joint_states.coeff(5);
+        left_states[5] = -1.0*(left_joint_states.coeff(6))+1.54;
+        left_states[6] = -1.0*left_joint_states.coeff(7);
 
-
-        right_states[0] = -1.0*(data.right_controller_joint_states.value().coeff(0))-1.54;
-        right_states[1] = (data.right_controller_joint_states.value().coeff(1)+1.54);
-        right_states[2] = 1.0*(data.right_controller_joint_states.value().coeff(2));
-        right_states[3] = -1.0*data.right_controller_joint_states.value().coeff(4)-1.54-1.7;
-        right_states[4] = -1.0*data.right_controller_joint_states.value().coeff(5);
-        right_states[5] = 1.0*(data.right_controller_joint_states.value().coeff(6))+1.54;
-        right_states[6] = -1.0*data.right_controller_joint_states.value().coeff(7);
+        std::cout << "Set left joint group plan" << std::endl;
+    } else {
+        std::cerr << "The teleop data is empty!" << std::endl;
+    }
+    }
+    else {
+    std::cerr << "left joint group is not planned!" << std::endl;
+    }
 
 
+     if (data.right_controller_joint_states.has_value()) 
+    {
+    const Eigen::VectorXd& right_joint_states = *data.right_controller_joint_states;
+    
+    if (right_joint_states.size() > 0) {
 
-        // std::cout<<data.right_controller_joint_states.value().coeff(7)<<std::endl;
+        right_states[0] = -1.0*(right_joint_states.coeff(0))-1.54;
+        right_states[1] = (right_joint_states.coeff(1)+1.54);
+        right_states[2] = 1.0*(right_joint_states.coeff(2));
+        right_states[3] = -1.0*right_joint_states.coeff(4)-1.54-1.7;
+        right_states[4] = -1.0*right_joint_states.coeff(5);
+        right_states[5] = 1.0*(right_joint_states.coeff(6))+1.54;
+        right_states[6] = -1.0*right_joint_states.coeff(7);
+
+        std::cout << "Set right joint group plan" << std::endl;
+    } else {
+        std::cerr << "The teleop data is empty!" << std::endl;
+    }
+    }
+    else {
+    std::cerr << "right joint group is not planned!" << std::endl;
+    }
+
         
-        //Clipping max and min values
-        for (int i = 0; i < left_states.size(); ++i) {
+     //Clipping max and min values
+    for (int i = 0; i < left_states.size(); ++i) {
 
-            double clipped_value = std::clamp(left_states[i], min_limits[i]+tolerance_, max_limits[i]-tolerance_);
-            left_joint_state->push_back(clipped_value);
-        }
+        double clipped_value = std::clamp(left_states[i], min_limits[i]+tolerance_, max_limits[i]-tolerance_);
+        left_joint_state->push_back(clipped_value);
+    }
 
-        for (int i = 0; i < right_states.size(); ++i) {
-            double clipped_value = std::clamp(right_states[i], min_limits[i]+tolerance_, max_limits[i]-tolerance_);
-            right_joint_state->push_back(clipped_value);
-        }
+    for (int i = 0; i < right_states.size(); ++i) {
+        double clipped_value = std::clamp(right_states[i], min_limits[i]+tolerance_, max_limits[i]-tolerance_);
+        right_joint_state->push_back(clipped_value);
+    }
     
     auto *left_gripper_width = static_cast<std::vector<double>*>(planned_states["left_gripper"]);
     left_gripper_width->clear();

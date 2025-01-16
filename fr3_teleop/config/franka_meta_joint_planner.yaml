@@ -11,12 +11,13 @@ teleop_supervisor_node:
       - name: "meta_joint_planner"
         type: "fr3_teleop::DualGroupJointMetaPlanner"
         planning_groups: ["left_arm", "right_arm","left_gripper","right_gripper"]
+        gazebo: false
     
 
       - name: "meta_cartesian_planner"
         type: "fr3_teleop::DualGroupCartesianMetaPlanner"
         planning_groups: ["dummy_left_arm", "dummy_right_arm"]
-        
+        gazebo: false
     
 
     planning_groups:
