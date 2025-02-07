@@ -103,9 +103,9 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
     if (left_joint_states.size() > 0) {
 
         left_states[0] = -1.0*(left_joint_states.coeff(0))+1.54;
-        left_states[1] = -1.0*(left_joint_states.coeff(1)-1.54);
-        left_states[2] = -1.0*(left_joint_states.coeff(2));
-        left_states[3] = left_joint_states.coeff(4)-1.54-1.7-0.0;//(std::abs(1.54-left_joint_states.coeff(1)));
+        left_states[1] = 1.0*(left_joint_states.coeff(1)+1.54);
+        left_states[2] = +1.0*(left_joint_states.coeff(2));
+        left_states[3] = left_joint_states.coeff(4)+1.54-1.7-0.0;//(std::abs(1.54-left_joint_states.coeff(1)));
         left_states[4] = left_joint_states.coeff(5);
         left_states[5] = -1.0*(left_joint_states.coeff(6))+1.54;
         left_states[6] = -1.0*left_joint_states.coeff(7);
@@ -127,9 +127,9 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
     if (right_joint_states.size() > 0) {
 
         right_states[0] = -1.0*(right_joint_states.coeff(0))-1.54;
-        right_states[1] = (right_joint_states.coeff(1)+1.54);
-        right_states[2] = 1.0*(right_joint_states.coeff(2));
-        right_states[3] = -1.0*right_joint_states.coeff(4)-1.54-1.7;
+        right_states[1] = -(right_joint_states.coeff(1)-1.54 + 0.5);
+        right_states[2] = -1.0*(right_joint_states.coeff(2));
+        right_states[3] = -1.0*right_joint_states.coeff(4)+1.54-1.7;
         right_states[4] = -1.0*right_joint_states.coeff(5);
         right_states[5] = 1.0*(right_joint_states.coeff(6))+1.54;
         right_states[6] = -1.0*right_joint_states.coeff(7);
