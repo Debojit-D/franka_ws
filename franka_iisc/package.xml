@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>franka_iisc</name>
+  <version>0.1.0</version>
+  <description>Custom controllers for Franka Emika Panda, developed at IISc.</description>
+  <maintainer email="your-email@example.com">Your Name</maintainer>
+  <license>Apache 2.0</license>
+
+  <url type="repository">https://github.com/your_repo/franka_iisc</url>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <!-- Required Dependencies -->
+  <build_depend>controller_interface</build_depend>
+  <build_depend>franka_hw</build_depend>
+  <build_depend>franka_gripper</build_depend>
+  <build_depend>hardware_interface</build_depend>
+  <build_depend>pluginlib</build_depend>
+  <build_depend>realtime_tools</build_depend>
+  <build_depend>roscpp</build_depend>
+  <build_depend>urdf</build_depend>
+  <build_depend>visualization_msgs</build_depend>
+
+  <exec_depend>controller_interface</exec_depend>
+  <exec_depend>franka_hw</exec_depend>
+  <exec_depend>franka_gripper</exec_depend>
+  <exec_depend>hardware_interface</exec_depend>
+  <exec_depend>pluginlib</exec_depend>
+  <exec_depend>realtime_tools</exec_depend>
+  <exec_depend>roscpp</exec_depend>
+  <exec_depend>urdf</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+
+  <export>
+    <controller_interface plugin="${prefix}/franka_iisc_plugin.xml"/>
+  </export>
+</package>

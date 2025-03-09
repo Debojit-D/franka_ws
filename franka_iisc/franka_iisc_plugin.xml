@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<library path="libjoint_position_controller">
+  <class name="franka_iisc/JointPositionController" 
+         type="franka_iisc::JointPositionController" 
+         base_class_type="controller_interface::ControllerBase">
+    <description>
+      A joint position controller that holds the Franka robot at its initial position.
+    </description>
+  </class>
+</library>
