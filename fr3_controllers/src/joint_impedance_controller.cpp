@@ -116,7 +116,7 @@ CallbackReturn JointImpedanceController::on_configure(
 
   // Create a subscription for joint angles.
   joint_angles_sub_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
-      "/joint_angles",
+      "/joint_angles2",
       rclcpp::SystemDefaultsQoS(),
       std::bind(&JointImpedanceController::joint_angles_callback, this, std::placeholders::_1)
   );

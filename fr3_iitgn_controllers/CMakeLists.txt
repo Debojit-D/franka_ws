@@ -39,7 +39,7 @@ ament_target_dependencies(joint_impedance_example_controller
 
 # Export as plugin
 pluginlib_export_plugin_description_file(
-  controller_interface franka_example_controllers.xml
+  controller_interface fr3_iitgn_controllers.xml
 )
 
 # Install headers
