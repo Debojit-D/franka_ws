@@ -22,6 +22,9 @@
 
 #include <Eigen/Eigen>
 
+// Include sensor_msgs for JointState message type
+#include <sensor_msgs/msg/joint_state.hpp>
+
 namespace fr3_controllers {
 
 controller_interface::InterfaceConfiguration
@@ -56,13 +59,26 @@ controller_interface::return_type JointImpedanceController::update(
   Vector7d q_goal = initial_q_;
   elapsed_time_ = elapsed_time_ + period.seconds();
 
-  int alpha = 0.0;
+  // int alpha = 0.0;
+
+  // for (int i = 0; i < num_joints; ++i) {
+  //   // q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
+  //   q_goal(i) = q_(i)* alpha + (1 - alpha) * q_goal_(i);
+
+  // }
+
+   // For now, we use alpha = 0 to fully rely on the published joint angles from our new topic.
+  // double alpha = 0.5;
+
+
+  // for (int i = 0; i < num_joints; ++i) {
+  //   q_goal(i) = q_(i) * alpha + (1 - alpha) * q_goal_(i);
+  // }
 
   for (int i = 0; i < num_joints; ++i) {
-    // q_goal(i) = state_interfaces_[2 * i].get_value() * alpha + (1 - alpha) * q_goal_(i);
-    q_goal(i) = q_(i)* alpha + (1 - alpha) * q_goal_(i);
-
+    q_goal(i) = q_goal_(i);
   }
+
 
   const double kAlpha = 0.99;
   dq_filtered_ = (1 - kAlpha) * dq_filtered_ + kAlpha * dq_;
@@ -92,10 +108,17 @@ CallbackReturn JointImpedanceController::on_configure(
   auto k_gains = get_node()->get_parameter("k_gains").as_double_array();
   auto d_gains = get_node()->get_parameter("d_gains").as_double_array();
 
-  motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(
-      "/teleop_motion_plan", 
+  // motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(
+  //     "/teleop_motion_plan", 
+  //     rclcpp::SystemDefaultsQoS(),
+  //     std::bind(&JointImpedanceController::teleop_motion_plan_callback, this, std::placeholders::_1)
+  // );
+
+  // Create a subscription for joint angles.
+  joint_angles_sub_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
+      "/joint_angles",
       rclcpp::SystemDefaultsQoS(),
-      std::bind(&JointImpedanceController::teleop_motion_plan_callback, this, std::placeholders::_1)
+      std::bind(&JointImpedanceController::joint_angles_callback, this, std::placeholders::_1)
   );
 
   if (k_gains.empty()) {
@@ -150,34 +173,51 @@ void JointImpedanceController::updateJointStates() {
   }
 }
 
-void JointImpedanceController::teleop_motion_plan_callback(
-    const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg) {
+// New callback to receive published joint angles.
+// This replaces the teleop_motion_plan_callback.
+void JointImpedanceController::joint_angles_callback(
+    const sensor_msgs::msg::JointState::SharedPtr msg) {
 
-  
-  teleop_interfaces::msg::JointGroup registered_group;
-
-  if (arm_id_ == "fr3_left") {
-    for (auto& group: msg->joint_group_plans) {
-      if (group.group_name == "left_arm") {
-        registered_group = group;
-        break;
-      }
-    }
-  }else {
-    for (auto& group: msg->joint_group_plans) {
-      if (group.group_name == "right_arm") {
-        registered_group = group;
-        break;
-      }
-    }
+  if (msg->position.size() < static_cast<size_t>(num_joints)) {
+    RCLCPP_ERROR(get_node()->get_logger(), "Received joint angles message with insufficient joint positions");
+    return;
   }
 
   for (int i = 0; i < num_joints; ++i) {
-    q_goal_(i) = registered_group.positions[i];
+    q_goal_(i) = msg->position[i];
   }
 
   got_joint_angles = true;
 }
+
+// void JointImpedanceController::teleop_motion_plan_callback(
+//     const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg) {
+
+  
+//   teleop_interfaces::msg::JointGroup registered_group;
+
+//   if (arm_id_ == "fr3_left") {
+//     for (auto& group: msg->joint_group_plans) {
+//       if (group.group_name == "left_arm") {
+//         registered_group = group;
+//         break;
+//       }
+//     }
+//   }else {
+//     for (auto& group: msg->joint_group_plans) {
+//       if (group.group_name == "right_arm") {
+//         registered_group = group;
+//         break;
+//       }
+//     }
+//   }
+
+//   for (int i = 0; i < num_joints; ++i) {
+//     q_goal_(i) = registered_group.positions[i];
+//   }
+
+//   got_joint_angles = true;
+// }
 
 
 }  // namespace fr3_controllers

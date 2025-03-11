@@ -1,0 +1,22 @@
+[0.009s] Invoking command in '/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/deto/fr3_ws/install/meta_interface_ros2:/home/deto/fr3_ws/install/state_machine_viz:/home/deto/fr3_ws/install/state_machine_core:/opt/ros/humble /usr/bin/cmake --build /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers -- -j16 -l16
+[0.041s] Invoked command in '/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/deto/fr3_ws/install/meta_interface_ros2:/home/deto/fr3_ws/install/state_machine_viz:/home/deto/fr3_ws/install/state_machine_core:/opt/ros/humble /usr/bin/cmake --build /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers -- -j16 -l16
+[0.048s] Invoking command in '/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/deto/fr3_ws/install/meta_interface_ros2:/home/deto/fr3_ws/install/state_machine_viz:/home/deto/fr3_ws/install/state_machine_core:/opt/ros/humble /usr/bin/cmake --install /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers
+[0.054s] -- Install configuration: ""
+[0.054s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers//launch
+[0.054s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers//launch/joint_impedance_example_controller.launch.py
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/package_run_dependencies/fr3_iitgn_controllers
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/parent_prefix_path/fr3_iitgn_controllers
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/ament_prefix_path.sh
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/ament_prefix_path.dsv
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/path.sh
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/path.dsv
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.bash
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.sh
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.zsh
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.dsv
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/package.dsv
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/packages/fr3_iitgn_controllers
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/cmake/fr3_iitgn_controllersConfig.cmake
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/cmake/fr3_iitgn_controllersConfig-version.cmake
+[0.055s] -- Up-to-date: /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/package.xml
+[0.056s] Invoked command in '/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/home/deto/fr3_ws/install/meta_interface_ros2:/home/deto/fr3_ws/install/state_machine_viz:/home/deto/fr3_ws/install/state_machine_core:/opt/ros/humble /usr/bin/cmake --install /home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/build/fr3_iitgn_controllers

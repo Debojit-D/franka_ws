@@ -21,6 +21,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include "teleop_interfaces/msg/joint_group.hpp"
 #include "teleop_interfaces/msg/teleop_motion_plan.hpp"
+#include <sensor_msgs/msg/joint_state.hpp>
+
 
 
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
@@ -58,6 +60,15 @@ class JointImpedanceController : public controller_interface::ControllerInterfac
   void updateJointStates();
 
   rclcpp::Subscription<teleop_interfaces::msg::TeleopMotionPlan>::SharedPtr motion_plan_;
+
+  // Subscription for joint angles
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_angles_sub_;
+
+  // Callback to receive joint angles from the /joint_angles topic.
+  void joint_angles_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
+
+
+
 
   void teleop_motion_plan_callback(const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg);
   bool got_joint_angles;

@@ -1,0 +1,16 @@
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/package_run_dependencies/fr3_iitgn_controllers
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/parent_prefix_path/fr3_iitgn_controllers
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/ament_prefix_path.sh
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/ament_prefix_path.dsv
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/path.sh
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/environment/path.dsv
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.bash
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.sh
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.zsh
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/local_setup.dsv
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/package.dsv
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/ament_index/resource_index/packages/fr3_iitgn_controllers
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/cmake/fr3_iitgn_controllersConfig.cmake
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/cmake/fr3_iitgn_controllersConfig-version.cmake
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers/package.xml
+/home/deto/fr3_ws/src/fr3_ros2/fr3_iitgn_controllers/install/fr3_iitgn_controllers/share/fr3_iitgn_controllers//launch/joint_impedance_example_controller.launch.py

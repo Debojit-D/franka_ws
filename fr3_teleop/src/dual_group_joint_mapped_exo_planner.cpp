@@ -101,7 +101,8 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
     const Eigen::VectorXd& left_joint_states = *data.left_controller_joint_states;
     
     if (left_joint_states.size() > 0) {
-
+        
+        //EXO MODE
         left_states[0] = -1.0*(left_joint_states.coeff(0))+1.54;
         left_states[1] = 1.0*(left_joint_states.coeff(1)+1.54);
         left_states[2] = +1.0*(left_joint_states.coeff(2));
@@ -109,6 +110,17 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
         left_states[4] = left_joint_states.coeff(5);
         left_states[5] = -1.0*(left_joint_states.coeff(6))+1.54;
         left_states[6] = -1.0*left_joint_states.coeff(7);
+        //EXO MODE
+
+        //    //GELLO MODE
+        // left_states[0] = 1.0*(left_joint_states.coeff(0));
+        // left_states[1] = 1.0*(left_joint_states.coeff(1));
+        // left_states[2] = 1.0*(left_joint_states.coeff(2));
+        // left_states[3] =1.0*left_joint_states.coeff(3);
+        // left_states[4] =1.0*left_joint_states.coeff(4);
+        // left_states[5] =1.0*(left_joint_states.coeff(5));
+        // left_states[6] =1.0*left_joint_states.coeff(6);
+        // //GELLO MODE
 
         std::cout << "Set left joint group plan" << std::endl;
     } else {
@@ -126,6 +138,7 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
     
     if (right_joint_states.size() > 0) {
 
+        //EXO MODE
         right_states[0] = -1.0*(right_joint_states.coeff(0))-1.54;
         right_states[1] = -(right_joint_states.coeff(1)-1.54 + 0.5);
         right_states[2] = -1.0*(right_joint_states.coeff(2));
@@ -133,6 +146,26 @@ void DualGroupJointMappedExoPlanner::update(const TeleopData& data, std::map<std
         right_states[4] = -1.0*right_joint_states.coeff(5);
         right_states[5] = 1.0*(right_joint_states.coeff(6))+1.54;
         right_states[6] = -1.0*right_joint_states.coeff(7);
+        //EXO MODE
+
+        // // GELLO MODE
+        // right_states[0] = 1.0*(right_joint_states.coeff(0));
+        // right_states[1] = 1.0*(right_joint_states.coeff(1));
+        // right_states[2] = 1.0*(right_joint_states.coeff(2));
+        // right_states[3] =1.0*right_joint_states.coeff(3);
+        // right_states[4] =1.0*right_joint_states.coeff(4);
+        // right_states[5] =1.0*(right_joint_states.coeff(5));
+        // right_states[6] =1.0*right_joint_states.coeff(6);
+
+        // left_states[0] = -1.0*(right_joint_states.coeff(0)-1.54);
+        // left_states[1] = 1.0*(right_joint_states.coeff(1));
+        // left_states[2] = -1.0*(right_joint_states.coeff(2));
+        // left_states[3] =-1.0*right_joint_states.coeff(3);
+        // left_states[4] =-1.0*right_joint_states.coeff(4);
+        // left_states[5] =-1.0*(right_joint_states.coeff(5));
+        // left_states[6] =1.0*right_joint_states.coeff(6);
+        // //GELLO MODE
+
 
         std::cout << "Set right joint group plan" << std::endl;
     } else {
