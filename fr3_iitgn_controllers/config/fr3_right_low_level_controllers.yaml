@@ -5,7 +5,7 @@
     joint_position_controller:
       type: "fr3_controllers/JointPositionController"
 
-    joint_impedance_controller:
+    joint_impedance_example_controller:
       type: "fr3_controllers/JointImpedanceController"
 
     joint_state_broadcaster:

@@ -1,4 +1,7 @@
 // Copyright (c) 2024 Franka Robotics GmbH
+
+#ifndef AC98E6DE_6F30_4760_8696_5AF344A7CE1B
+#define AC98E6DE_6F30_4760_8696_5AF344A7CE1B
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,7 +15,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#pragma once
 
 #include <tinyxml2.h>
 #include <rclcpp/rclcpp.hpp>
@@ -45,3 +47,6 @@ inline std::string getRobotNameFromDescription(const std::string& robot_descript
 }
 
 }  // namespace robot_utils
+
+
+#endif /* AC98E6DE_6F30_4760_8696_5AF344A7CE1B */

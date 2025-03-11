@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <franka_example_controllers/joint_impedance_example_controller.hpp>
-#include <franka_example_controllers/robot_utils.hpp>
+#include <fr3_iitgn_controllers/joint_impedance_example_controller.hpp>
+#include <fr3_iitgn_controllers/robot_utils.hpp>
 
 #include <cassert>
 #include <cmath>
@@ -22,7 +22,7 @@
 
 #include <Eigen/Eigen>
 
-namespace franka_example_controllers {
+namespace fr3_iitgn_controllers {
 
 controller_interface::InterfaceConfiguration
 JointImpedanceExampleController::command_interface_configuration() const {
@@ -187,8 +187,8 @@ void JointImpedanceExampleController::updateJointStates() {
   }
 }
 
-}  // namespace franka_example_controllers
+}  // namespace fr3_iitgn_controllers
 #include "pluginlib/class_list_macros.hpp"
 // NOLINTNEXTLINE
-PLUGINLIB_EXPORT_CLASS(franka_example_controllers::JointImpedanceExampleController,
+PLUGINLIB_EXPORT_CLASS(fr3_iitgn_controllers::JointImpedanceExampleController,
                        controller_interface::ControllerInterface)

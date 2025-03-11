@@ -40,7 +40,7 @@ def generate_launch_description():
         [FindPackageShare("franka_bringup"), "launch", "franka.launch.py"]
     )
 
-    # Define the parameter file paths for each robot:
+    # Define the parameter file paths for each robot (your custom YAML files)
     left_controllers_file = PathJoinSubstitution(
         [
             FindPackageShare("fr3_iitgn_controllers"),
@@ -56,10 +56,12 @@ def generate_launch_description():
         ]
     )
 
-    # Left arm group: push namespace, include bringup, then spawn the controller.
+    # Left arm group
     left_group = GroupAction(
         actions=[
             PushRosNamespace(left_namespace),
+            # Include franka.launch.py to launch robot_state_publisher and others.
+            # We pass an empty string for "controllers_file" to (attempt to) disable its ros2_control_node.
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource([bringup_launch]),
                 launch_arguments={
@@ -69,10 +71,18 @@ def generate_launch_description():
                     "use_fake_hardware": use_fake_hardware,
                     "fake_sensor_commands": fake_sensor_commands,
                     "use_rviz": use_rviz,
-                    # Pass the left controller config file
-                    "controllers_file": left_controllers_file,
+                    "controllers_file": "",  # Disable default controllers file
                 }.items(),
             ),
+            # Launch our own ros2_control_node with our custom controller parameters:
+            Node(
+                package="controller_manager",
+                executable="ros2_control_node",
+                parameters=[left_controllers_file],
+                remappings=[("joint_states", "franka/joint_states")],
+                output="screen",
+            ),
+            # Spawn the impedance controller (make sure the name matches your YAML key)
             Node(
                 package="controller_manager",
                 executable="spawner",
@@ -82,7 +92,7 @@ def generate_launch_description():
         ]
     )
 
-    # Right arm group: push namespace, include bringup, then spawn the controller.
+    # Right arm group
     right_group = GroupAction(
         actions=[
             PushRosNamespace(right_namespace),
@@ -95,9 +105,15 @@ def generate_launch_description():
                     "use_fake_hardware": use_fake_hardware,
                     "fake_sensor_commands": fake_sensor_commands,
                     "use_rviz": use_rviz,
-                    # Pass the right controller config file
-                    "controllers_file": right_controllers_file,
+                    "controllers_file": "",
                 }.items(),
+            ),
+            Node(
+                package="controller_manager",
+                executable="ros2_control_node",
+                parameters=[right_controllers_file],
+                remappings=[("joint_states", "franka/joint_states")],
+                output="screen",
             ),
             Node(
                 package="controller_manager",
@@ -108,9 +124,4 @@ def generate_launch_description():
         ]
     )
 
-    return LaunchDescription(
-        [
-            left_group,
-            right_group,
-        ]
-    )
+    return LaunchDescription([left_group, right_group])
