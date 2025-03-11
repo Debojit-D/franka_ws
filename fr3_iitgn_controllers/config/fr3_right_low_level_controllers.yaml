@@ -33,7 +33,7 @@
     real_hardware: false
   
   
-/fr3_right/joint_impedance_controller:
+/fr3_right/joint_impedance_example_controller:
   ros__parameters:
     arm_id: "fr3_right"
     k_gains:
