@@ -73,7 +73,11 @@ def robot_description_dependent_nodes_spawner(
     )
 
     franka_controllers = PathJoinSubstitution(
-        [FindPackageShare("fr3_iitgn_controllers"), "config", "controllers.yaml"]
+        [
+            FindPackageShare("fr3_iitgn_controllers"),
+            "config",
+            "controllers.yaml",
+        ]
     )
 
     return [

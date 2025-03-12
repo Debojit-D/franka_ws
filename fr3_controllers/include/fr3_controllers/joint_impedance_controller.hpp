@@ -59,20 +59,30 @@ class JointImpedanceController : public controller_interface::ControllerInterfac
   double elapsed_time_{0.0};
   void updateJointStates();
 
-  rclcpp::Subscription<teleop_interfaces::msg::TeleopMotionPlan>::SharedPtr motion_plan_;
+//   rclcpp::Subscription<teleop_interfaces::msg::TeleopMotionPlan>::SharedPtr motion_plan_;
 
-  // Subscription for joint angles
-  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_angles_sub_;
+//   // Subscription for joint angles
+//   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_angles_sub_;
 
-  // Callback to receive joint angles from the /joint_angles topic.
-  void joint_angles_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
-
-
+//   // Callback to receive joint angles from the /joint_angles topic.
+//   void joint_angles_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
 
 
-  void teleop_motion_plan_callback(const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg);
-  bool got_joint_angles;
+
+
+//   void teleop_motion_plan_callback(const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg);
+//   bool got_joint_angles;
   
+// };
+
+  // --- New members for external command handling ---
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr command_sub_;
+  Vector7d q_goal_external_;   // Storage for externally commanded joint positions.
+  bool got_new_command_{false};  // Flag indicating a new external command has been received.
+  void commandCallback(const sensor_msgs::msg::JointState::SharedPtr msg);  // Callback for external command.
+
+
+
 };
 
 }  // namespace fr3_controllers

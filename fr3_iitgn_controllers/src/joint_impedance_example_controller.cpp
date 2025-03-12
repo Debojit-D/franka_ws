@@ -119,7 +119,7 @@ CallbackReturn JointImpedanceExampleController::on_configure(
   dq_filtered_.setZero();
 
   auto parameters_client =
-      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
+      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "robot_state_publisher");
   parameters_client->wait_for_service();
 
   auto future = parameters_client->get_parameters({"robot_description"});
@@ -153,7 +153,7 @@ CallbackReturn JointImpedanceExampleController::on_activate(const rclcpp_lifecyc
 
   // Create subscription for external commands now that the controller is active.
   command_sub_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
-      "/joint_state/command",
+      "joint_state/command69",
       rclcpp::SystemDefaultsQoS(),
       std::bind(&JointImpedanceExampleController::commandCallback, this, std::placeholders::_1)
   );

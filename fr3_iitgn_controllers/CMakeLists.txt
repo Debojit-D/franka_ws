@@ -11,7 +11,6 @@ find_package(controller_interface REQUIRED)
 find_package(hardware_interface REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
-find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(franka_hardware REQUIRED)
 find_package(Eigen3 REQUIRED)
@@ -22,13 +21,13 @@ include_directories(
   ${EIGEN3_INCLUDE_DIRS}
 )
 
-# Create controller library
-add_library(joint_impedance_example_controller SHARED
+# Create controller library (define target first)
+add_library(${PROJECT_NAME} SHARED
   src/joint_impedance_example_controller.cpp
 )
 
 # Link dependencies
-ament_target_dependencies(joint_impedance_example_controller
+ament_target_dependencies(${PROJECT_NAME}
   controller_interface
   hardware_interface
   rclcpp
@@ -48,7 +47,7 @@ install(DIRECTORY include/
 )
 
 # Install libraries
-install(TARGETS joint_impedance_example_controller
+install(TARGETS ${PROJECT_NAME}
   DESTINATION lib
 )
 
@@ -59,7 +58,7 @@ install(DIRECTORY launch config
 
 # Dependencies for downstream packages
 ament_export_include_directories(include)
-ament_export_libraries(joint_impedance_example_controller)
+ament_export_libraries(${PROJECT_NAME})
 ament_export_dependencies(
   controller_interface
   hardware_interface

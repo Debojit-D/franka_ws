@@ -2,41 +2,38 @@ controller_manager:
   ros__parameters:
     update_rate: 1000  # Hz
 
-    gravity_compensation_example_controller:
-      type: franka_example_controllers/GravityCompensationExampleController
-
     joint_impedance_example_controller:
-      type: franka_example_controllers/JointImpedanceExampleController
+      type: fr3_iitgn_controllers/JointImpedanceExampleController
 
     joint_velocity_example_controller:
-      type: franka_example_controllers/JointVelocityExampleController
+      type: fr3_iitgn_controllers/JointVelocityExampleController
 
     joint_position_example_controller:
-      type: franka_example_controllers/JointPositionExampleController
+      type: fr3_iitgn_controllers/JointPositionExampleController
 
     cartesian_velocity_example_controller:
-      type: franka_example_controllers/CartesianVelocityExampleController
+      type: fr3_iitgn_controllers/CartesianVelocityExampleController
     
     cartesian_pose_example_controller:
-      type: franka_example_controllers/CartesianPoseExampleController
+      type: fr3_iitgn_controllers/CartesianPoseExampleController
 
     cartesian_pose_elbow_example_controller:
-      type: franka_example_controllers/CartesianElbowExampleController
+      type: fr3_iitgn_controllers/CartesianElbowExampleController
 
     joint_impedance_with_ik_example_controller:
-      type: franka_example_controllers/JointImpedanceWithIKExampleController
+      type: fr3_iitgn_controllers/JointImpedanceWithIKExampleController
 
     cartesian_orientation_example_controller:
-      type: franka_example_controllers/CartesianOrientationExampleController
+      type: fr3_iitgn_controllers/CartesianOrientationExampleController
 
     elbow_example_controller:
-      type: franka_example_controllers/ElbowExampleController
+      type: fr3_iitgn_controllers/ElbowExampleController
 
     move_to_start_example_controller:
-      type: franka_example_controllers/MoveToStartExampleController
+      type: fr3_iitgn_controllers/MoveToStartExampleController
 
     model_example_controller:
-      type: franka_example_controllers/ModelExampleController
+      type: fr3_iitgn_controllers/ModelExampleController
 
     joint_trajectory_controller:
       type: joint_trajectory_controller/JointTrajectoryController
@@ -47,68 +44,98 @@ controller_manager:
     franka_robot_state_broadcaster:
       type: franka_robot_state_broadcaster/FrankaRobotStateBroadcaster
 
-# Left robot controller configuration
-/fr3_left/controller_manager:
+fr3_left/controller_manager:
   ros__parameters:
     update_rate: 1000  # Hz
 
-    joint_position_controller:
-      type: "fr3_controllers/JointPositionController"
-    
     joint_impedance_example_controller:
-      type: "fr3_controllers/JointImpedanceController"
-    joint_state_broadcaster:
-      type: "joint_state_broadcaster/JointStateBroadcaster"
+      type: fr3_iitgn_controllers/JointImpedanceExampleController
 
-    idle_state_controller:
-      type: "fr3_controllers/IdleStateController"
+    joint_velocity_example_controller:
+      type: fr3_iitgn_controllers/JointVelocityExampleController
+
+    joint_position_example_controller:
+      type: fr3_iitgn_controllers/JointPositionExampleController
+
+    cartesian_velocity_example_controller:
+      type: fr3_iitgn_controllers/CartesianVelocityExampleController
+    
+    cartesian_pose_example_controller:
+      type: fr3_iitgn_controllers/CartesianPoseExampleController
+
+    cartesian_pose_elbow_example_controller:
+      type: fr3_iitgn_controllers/CartesianElbowExampleController
+
+    joint_impedance_with_ik_example_controller:
+      type: fr3_iitgn_controllers/JointImpedanceWithIKExampleController
+
+    cartesian_orientation_example_controller:
+      type: fr3_iitgn_controllers/CartesianOrientationExampleController
+
+    elbow_example_controller:
+      type: fr3_iitgn_controllers/ElbowExampleController
+
+    move_to_start_example_controller:
+      type: fr3_iitgn_controllers/MoveToStartExampleController
+
+    model_example_controller:
+      type: fr3_iitgn_controllers/ModelExampleController
 
     joint_trajectory_controller:
-      type: "joint_trajectory_controller/JointTrajectoryController"
+      type: joint_trajectory_controller/JointTrajectoryController
 
-    home_state_controller:
-      type: "fr3_controllers/HomeStateController"
-
-    initial_state_controller:
-      type: "fr3_controllers/InitialStateController"
-
-    gripper_controller:
-      type: "fr3_controllers/GripperController"
-
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    
     franka_robot_state_broadcaster:
       type: franka_robot_state_broadcaster/FrankaRobotStateBroadcaster
 
-# Right robot controller configuration
-/fr3_right/controller_manager:
+fr3_right/controller_manager:
   ros__parameters:
     update_rate: 1000  # Hz
 
-    joint_position_controller:
-      type: "fr3_controllers/JointPositionController"
-    
     joint_impedance_example_controller:
-      type: "fr3_controllers/JointImpedanceController"
+      type: fr3_iitgn_controllers/JointImpedanceExampleController
 
-    joint_state_broadcaster:
-      type: "joint_state_broadcaster/JointStateBroadcaster"
+    joint_velocity_example_controller:
+      type: fr3_iitgn_controllers/JointVelocityExampleController
 
-    idle_state_controller:
-      type: "fr3_controllers/IdleStateController"
+    joint_position_example_controller:
+      type: fr3_iitgn_controllers/JointPositionExampleController
+
+    cartesian_velocity_example_controller:
+      type: fr3_iitgn_controllers/CartesianVelocityExampleController
+    
+    cartesian_pose_example_controller:
+      type: fr3_iitgn_controllers/CartesianPoseExampleController
+
+    cartesian_pose_elbow_example_controller:
+      type: fr3_iitgn_controllers/CartesianElbowExampleController
+
+    joint_impedance_with_ik_example_controller:
+      type: fr3_iitgn_controllers/JointImpedanceWithIKExampleController
+
+    cartesian_orientation_example_controller:
+      type: fr3_iitgn_controllers/CartesianOrientationExampleController
+
+    elbow_example_controller:
+      type: fr3_iitgn_controllers/ElbowExampleController
+
+    move_to_start_example_controller:
+      type: fr3_iitgn_controllers/MoveToStartExampleController
+
+    model_example_controller:
+      type: fr3_iitgn_controllers/ModelExampleController
 
     joint_trajectory_controller:
-      type: "joint_trajectory_controller/JointTrajectoryController"
+      type: joint_trajectory_controller/JointTrajectoryController
 
-    home_state_controller:
-      type: "fr3_controllers/HomeStateController"
-
-    initial_state_controller:
-      type: "fr3_controllers/InitialStateController"
-
-    gripper_controller:
-      type: "fr3_controllers/GripperController"
-
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    
     franka_robot_state_broadcaster:
       type: franka_robot_state_broadcaster/FrankaRobotStateBroadcaster
+
 
 # Controllers with their respective parameters for joint impedance, etc.
 joint_impedance_with_ik_example_controller:
@@ -168,7 +195,7 @@ move_to_start_example_controller:
       - 10.0
       - 5.0
 
-/fr3_left/joint_impedance_example_controller:
+fr3_left/joint_impedance_example_controller:
   ros__parameters:
     k_gains:
       - 24.0
@@ -187,7 +214,7 @@ move_to_start_example_controller:
       - 1.0
       - 0.5
 
-/fr3_right/joint_impedance_example_controller:
+fr3_right/joint_impedance_example_controller:
   ros__parameters:
     k_gains:
       - 24.0

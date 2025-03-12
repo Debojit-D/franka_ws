@@ -52,11 +52,22 @@ JointImpedanceController::state_interface_configuration() const {
 controller_interface::return_type JointImpedanceController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& period) {
-
-  if (!got_joint_angles) return controller_interface::return_type::OK;
   
   updateJointStates();
   Vector7d q_goal = initial_q_;
+
+  // Use the external command if available, otherwise fallback to the initial joint state.
+  if (got_new_command_) {
+    q_goal = q_goal_external_;
+    // Optionally reset the flag if you expect one-shot commands:
+    // got_new_command_ = false;
+  } else {
+    q_goal = initial_q_;
+    // (Remove or comment out any internal trajectory code if not needed)
+    // double delta_angle = M_PI / 8.0 * (1 - std::cos(M_PI / 2.5 * elapsed_time_));
+    // q_goal(3) += delta_angle*0;
+    // q_goal(4) += delta_angle*0;
+  }
   elapsed_time_ = elapsed_time_ + period.seconds();
 
   // int alpha = 0.0;
@@ -75,10 +86,7 @@ controller_interface::return_type JointImpedanceController::update(
   //   q_goal(i) = q_(i) * alpha + (1 - alpha) * q_goal_(i);
   // }
 
-  for (int i = 0; i < num_joints; ++i) {
-    q_goal(i) = q_goal_(i);
-  }
-
+  elapsed_time_ = elapsed_time_ + period.seconds();
 
   const double kAlpha = 0.99;
   dq_filtered_ = (1 - kAlpha) * dq_filtered_ + kAlpha * dq_;
@@ -107,20 +115,6 @@ CallbackReturn JointImpedanceController::on_configure(
   arm_id_ = get_node()->get_parameter("arm_id").as_string();
   auto k_gains = get_node()->get_parameter("k_gains").as_double_array();
   auto d_gains = get_node()->get_parameter("d_gains").as_double_array();
-
-  // motion_plan_ = get_node()->create_subscription<teleop_interfaces::msg::TeleopMotionPlan>(
-  //     "/teleop_motion_plan", 
-  //     rclcpp::SystemDefaultsQoS(),
-  //     std::bind(&JointImpedanceController::teleop_motion_plan_callback, this, std::placeholders::_1)
-  // );
-
-  // Create a subscription for joint angles.
-  joint_angles_sub_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
-      "/joint_angles2",
-      rclcpp::SystemDefaultsQoS(),
-      std::bind(&JointImpedanceController::joint_angles_callback, this, std::placeholders::_1)
-  );
-
   if (k_gains.empty()) {
     RCLCPP_FATAL(get_node()->get_logger(), "k_gains parameter not set");
     return CallbackReturn::FAILURE;
@@ -145,20 +139,61 @@ CallbackReturn JointImpedanceController::on_configure(
   }
   dq_filtered_.setZero();
 
+  auto parameters_client =
+      std::make_shared<rclcpp::AsyncParametersClient>(get_node(), "/robot_state_publisher");
+  parameters_client->wait_for_service();
 
+  auto future = parameters_client->get_parameters({"robot_description"});
+  auto result = future.get();
+  if (!result.empty()) {
+    robot_description_ = result[0].value_to_string();
+  } else {
+    RCLCPP_ERROR(get_node()->get_logger(), "Failed to get robot_description parameter.");
+  }
+
+  arm_id_ = robot_utils::getRobotNameFromDescription(robot_description_, get_node()->get_logger());
 
   return CallbackReturn::SUCCESS;
 }
 
-CallbackReturn JointImpedanceController::on_activate(
-    const rclcpp_lifecycle::State& /*previous_state*/) {
+CallbackReturn JointImpedanceController::on_activate(const rclcpp_lifecycle::State& /*previous_state*/) {
   updateJointStates();
   dq_filtered_.setZero();
   initial_q_ = q_;
   elapsed_time_ = 0.0;
 
+  // Create subscription for external commands now that the controller is active.
+  command_sub_ = get_node()->create_subscription<sensor_msgs::msg::JointState>(
+      "/joint_state/command2",
+      rclcpp::SystemDefaultsQoS(),
+      std::bind(&JointImpedanceController::commandCallback, this, std::placeholders::_1)
+  );
+
   return CallbackReturn::SUCCESS;
 }
+
+// CallbackReturn JointImpedanceController::on_activate(
+//     const rclcpp_lifecycle::State& /*previous_state*/) {
+//   updateJointStates();
+//   dq_filtered_.setZero();
+//   initial_q_ = q_;
+//   elapsed_time_ = 0.0;
+
+//   return CallbackReturn::SUCCESS;
+// }
+
+void JointImpedanceController::commandCallback(
+    const sensor_msgs::msg::JointState::SharedPtr msg) {
+  if (msg->position.size() < static_cast<size_t>(num_joints)) {
+    RCLCPP_ERROR(get_node()->get_logger(), "Received command with insufficient joint positions");
+    return;
+  }
+  for (int i = 0; i < num_joints; ++i) {
+    q_goal_external_(i) = msg->position[i];
+  }
+  got_new_command_ = true;
+}
+
 
 void JointImpedanceController::updateJointStates() {
   for (auto i = 0; i < num_joints; ++i) {
@@ -175,20 +210,20 @@ void JointImpedanceController::updateJointStates() {
 
 // New callback to receive published joint angles.
 // This replaces the teleop_motion_plan_callback.
-void JointImpedanceController::joint_angles_callback(
-    const sensor_msgs::msg::JointState::SharedPtr msg) {
+// void JointImpedanceController::joint_angles_callback(
+//     const sensor_msgs::msg::JointState::SharedPtr msg) {
 
-  if (msg->position.size() < static_cast<size_t>(num_joints)) {
-    RCLCPP_ERROR(get_node()->get_logger(), "Received joint angles message with insufficient joint positions");
-    return;
-  }
+//   if (msg->position.size() < static_cast<size_t>(num_joints)) {
+//     RCLCPP_ERROR(get_node()->get_logger(), "Received joint angles message with insufficient joint positions");
+//     return;
+//   }
 
-  for (int i = 0; i < num_joints; ++i) {
-    q_goal_(i) = msg->position[i];
-  }
+//   for (int i = 0; i < num_joints; ++i) {
+//     q_goal_(i) = msg->position[i];
+//   }
 
-  got_joint_angles = true;
-}
+//   got_joint_angles = true;
+// }
 
 // void JointImpedanceController::teleop_motion_plan_callback(
 //     const teleop_interfaces::msg::TeleopMotionPlan::SharedPtr msg) {
