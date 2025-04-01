@@ -7,4 +7,12 @@
       A joint position controller that holds the Franka robot at its initial position.
     </description>
   </class>
+
+  <class name="franka_iisc/JointImpedanceController" 
+         type="franka_iisc::JointImpedanceController" 
+         base_class_type="controller_interface::ControllerBase">
+    <description>
+      A controller that tracks a cartesian path with a joint impedance controller that compensates coriolis torques. The torque commands are compared to measured torques in Console outputs.
+    </description>
+  </class>
 </library>

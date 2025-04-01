@@ -11,10 +11,8 @@
 #include <hardware_interface/robot_hw.h>
 #include <ros/node_handle.h>
 #include <ros/time.h>
-#include <ros/subscriber.h>
-#include <std_msgs/Float64MultiArray.h>
 
-namespace franka_iisc { 
+namespace franka_iisc {
 
 class JointPositionController : public controller_interface::MultiInterfaceController<
                                            hardware_interface::PositionJointInterface> {
@@ -28,11 +26,6 @@ class JointPositionController : public controller_interface::MultiInterfaceContr
   std::vector<hardware_interface::JointHandle> position_joint_handles_;
   ros::Duration elapsed_time_;
   std::array<double, 7> initial_pose_{};
-  std::array<double, 7> target_pose_{}; 
-
-  ros::Subscriber position_command_sub_;
-
-  void positionCommandCallback(const std_msgs::Float64MultiArray::ConstPtr& msg);
 };
 
-}  // namespace franka_iisc  
+}  // namespace franka_example_controllers

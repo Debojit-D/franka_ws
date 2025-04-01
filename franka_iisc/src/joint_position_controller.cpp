@@ -1,4 +1,8 @@
+// Copyright (c) 2023 Franka Robotics GmbH
+// Use of this source code is governed by the Apache-2.0 license, see LICENSE
 #include <franka_iisc/joint_position_controller.h>
+
+#include <cmath>
 
 #include <controller_interface/controller_base.h>
 #include <hardware_interface/hardware_interface.h>
@@ -8,80 +12,70 @@
 
 namespace franka_iisc {
 
-bool JointPositionController::init(hardware_interface::PositionJointInterface* hw,
-                                   ros::NodeHandle& nh) {
-  // 1. Get joint names from parameter server
-  std::vector<std::string> joint_names;
-  if (!nh.getParam("joint_names", joint_names)) {
-    ROS_ERROR("JointPositionController: Could not parse joint names.");
+bool JointPositionController::init(hardware_interface::RobotHW* robot_hardware,
+                                          ros::NodeHandle& node_handle) {
+  position_joint_interface_ = robot_hardware->get<hardware_interface::PositionJointInterface>();
+  if (position_joint_interface_ == nullptr) {
+    ROS_ERROR(
+        "JointPositionController: Error getting position joint interface from hardware!");
     return false;
+  }
+  std::vector<std::string> joint_names;
+  if (!node_handle.getParam("joint_names", joint_names)) {
+    ROS_ERROR("JointPositionController: Could not parse joint names");
   }
   if (joint_names.size() != 7) {
     ROS_ERROR_STREAM("JointPositionController: Wrong number of joint names, got "
-                     << joint_names.size() << " instead of 7.");
+                     << joint_names.size() << " instead of 7 names!");
     return false;
   }
-
-  // 2. Retrieve joint handles
-  try {
-    for (size_t i = 0; i < 7; ++i) {
-      position_joint_handles_.push_back(hw->getHandle(joint_names[i]));
-    }
-  } catch (const hardware_interface::HardwareInterfaceException& e) {
-    ROS_ERROR_STREAM("JointPositionController: Exception getting joint handles: " << e.what());
-    return false;
-  }
-
-  // 3. OPTIONAL: remove or comment out any forced "start position" check
-  //    (Your original code checked for a specific start pose and refused to run if not matched)
-  //
-  //    If you want to allow the robot to start from any position, simply do not check the initial
-  //    pose or throw an error.
-
-  // 4. Initialize desired_positions_ from the current robot state (so no big jump on start)
+  position_joint_handles_.resize(7);
   for (size_t i = 0; i < 7; ++i) {
-    desired_positions_[i] = position_joint_handles_[i].getPosition();
+    try {
+      position_joint_handles_[i] = position_joint_interface_->getHandle(joint_names[i]);
+    } catch (const hardware_interface::HardwareInterfaceException& e) {
+      ROS_ERROR_STREAM(
+          "JointPositionController: Exception getting joint handles: " << e.what());
+      return false;
+    }
   }
 
-  // 5. Subscribe to the /joint_position_controller/command topic
-  command_subscriber_ = nh.subscribe<std_msgs::Float64MultiArray>(
-      "/joint_position_controller/command", 1,
-      &JointPositionController::commandCallback, this);
+  std::array<double, 7> q_start{{0, -M_PI_4, 0, -3 * M_PI_4, 0, M_PI_2, M_PI_4}};
+  for (size_t i = 0; i < q_start.size(); i++) {
+    if (std::abs(position_joint_handles_[i].getPosition() - q_start[i]) > 0.1) {
+      ROS_ERROR_STREAM(
+          "JointPositionController: Robot is not in the expected starting position for "
+          "running this example. Run `roslaunch franka_example_controllers move_to_start.launch "
+          "robot_ip:=<robot-ip> load_gripper:=<has-attached-gripper>` first.");
+      return false;
+    }
+  }
 
   return true;
 }
 
 void JointPositionController::starting(const ros::Time& /* time */) {
-  // This is called once when the controller is started; 
-  // we can further initialize or reset timers if needed.
-  // For safety, you could again store the current positions here if desired:
-  // for (size_t i = 0; i < 7; ++i) {
-  //   desired_positions_[i] = position_joint_handles_[i].getPosition();
-  // }
+  for (size_t i = 0; i < 7; ++i) {
+    initial_pose_[i] = position_joint_handles_[i].getPosition();
+  }
+  elapsed_time_ = ros::Duration(0.0);
 }
 
 void JointPositionController::update(const ros::Time& /*time*/,
-                                     const ros::Duration& /*period*/) {
-  // Continuously command the currently desired positions
+                                            const ros::Duration& period) {
+  elapsed_time_ += period;
+
+  double delta_angle = M_PI / 16 * (1 - std::cos(M_PI / 5.0 * elapsed_time_.toSec())) * 0.2;
   for (size_t i = 0; i < 7; ++i) {
-    position_joint_handles_[i].setCommand(desired_positions_[i]);
+    if (i == 4) {
+      position_joint_handles_[i].setCommand(initial_pose_[i] - delta_angle);
+    } else {
+      position_joint_handles_[i].setCommand(initial_pose_[i] + delta_angle);
+    }
   }
 }
 
-// Callback: update our desired positions from the ROS topic
-void JointPositionController::commandCallback(const std_msgs::Float64MultiArrayConstPtr& msg) {
-  if (msg->data.size() != 7) {
-    ROS_ERROR_STREAM("Received /joint_position_controller/command message with "
-                     << msg->data.size() << " elements, but 7 are required!");
-    return;
-  }
-  for (size_t i = 0; i < 7; ++i) {
-    desired_positions_[i] = msg->data[i];
-  }
-}
+}  // namespace franka_example_controllers
 
-}  // namespace franka_iisc
-
-// Export the plugin
 PLUGINLIB_EXPORT_CLASS(franka_iisc::JointPositionController,
                        controller_interface::ControllerBase)

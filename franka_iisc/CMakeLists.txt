@@ -49,6 +49,8 @@ include_directories(
 ## Add library for joint position controller
 add_library(joint_position_controller
   src/joint_position_controller.cpp
+  src/joint_impedance_controller.cpp
+  src/joint_velocity_controller.cpp
 )
 
 add_dependencies(joint_position_controller

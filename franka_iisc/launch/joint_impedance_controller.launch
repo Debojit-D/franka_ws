@@ -1,0 +1,23 @@
+<launch>
+  <!-- Robot and arm ID -->
+  <arg name="robot" default="fr3" doc="Robot model: 'panda' or 'fr3'" />
+  <arg name="arm_id" default="$(arg robot)" />
+
+  <!-- IP address of the Franka robot -->
+  <arg name="robot_ip" default="192.168.1.11" doc="IP address of the Franka robot" />
+
+  <!-- Whether to load the gripper -->
+  <arg name="load_gripper" default="true" doc="Set to true to load gripper driver" />
+
+  <!-- Include franka_control launch with all arguments -->
+  <include file="$(find franka_control)/launch/franka_control.launch" pass_all_args="true"/>
+
+  <!-- Load your controller config -->
+  <rosparam command="load" file="$(find franka_iisc)/config/franka_controllers.yaml" subst_value="true" />
+
+  <!-- Launch the controller -->
+  <node name="controller_spawner" pkg="controller_manager" type="spawner" respawn="false" output="screen" args="joint_impedance_controller" />
+
+  <!-- Launch RViz -->
+  <node pkg="rviz" type="rviz" output="screen" name="rviz" args="-d $(find franka_iisc)/launch/robot.rviz -f $(arg arm_id)_link0 --splash-screen $(find franka_visualization)/splash.png" />
+</launch>

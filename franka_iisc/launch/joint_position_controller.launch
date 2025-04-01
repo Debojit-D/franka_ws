@@ -1,20 +1,8 @@
 <?xml version="1.0" ?>
 <launch>
-  <!-- Start the Franka robot -->
   <include file="$(find franka_control)/launch/franka_control.launch" pass_all_args="true"/>
-
   <arg name="arm_id" default="fr3"/>
-
-  <!-- Load custom controller parameters from franka_iisc -->
-  <rosparam command="load" file="$(find franka_iisc)/config/franka_controllers.yaml" subst_value="true" />
-
-  <!-- Start the new joint position hold controller -->
-  <node name="controller_spawner" pkg="controller_manager" type="spawner" respawn="false" output="screen"
-        args="joint_position_controller"/>
-
-  <!-- Start RViz visualization -->
-  <node pkg="rviz" type="rviz" output="screen" name="rviz"
-        args="-d $(find franka_iisc)/config/RVIZ.rviz -f $(arg arm_id)_link0 
-        --splash-screen $(find franka_visualization)/splash.png"/>
-
+  <rosparam command="load" file="$(find franka_example_controllers)/config/franka_example_controllers.yaml" subst_value="true" />
+  <node name="controller_spawner" pkg="controller_manager" type="spawner" respawn="false" output="screen"  args="joint_position_example_controller"/>
+  <node pkg="rviz" type="rviz" output="screen" name="rviz" args="-d $(find franka_example_controllers)/launch/robot.rviz -f $(arg arm_id)_link0 --splash-screen $(find franka_visualization)/splash.png"/>
 </launch>
