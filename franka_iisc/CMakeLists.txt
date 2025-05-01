@@ -15,6 +15,7 @@ find_package(catkin REQUIRED COMPONENTS
   roscpp
   urdf
   visualization_msgs
+  franka_example_controllers  # ✅ Add this line
 )
 
 find_package(Eigen3 REQUIRED)

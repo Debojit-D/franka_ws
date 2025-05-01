@@ -15,4 +15,12 @@
       A controller that tracks a cartesian path with a joint impedance controller that compensates coriolis torques. The torque commands are compared to measured torques in Console outputs.
     </description>
   </class>
+
+  <class name="franka_iisc/JointVelocityController" 
+         type="franka_iisc::JointVelocityController" 
+         base_class_type="controller_interface::ControllerBase">
+    <description>
+      A joint velocity controller that receives joint velocity commands via ROS topic and applies them to the Franka robot in real time.
+    </description>
+  </class>
 </library>

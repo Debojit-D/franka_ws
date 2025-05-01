@@ -9,7 +9,7 @@ joint_position_controller:
         - $(arg arm_id)_joint6
         - $(arg arm_id)_joint7
 
-joint_velocity_example_controller:
+joint_velocity_controller:
     type: franka_iisc/JointVelocityController
     arm_id: $(arg arm_id)
     joint_names:

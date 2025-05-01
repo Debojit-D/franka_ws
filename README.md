@@ -33,12 +33,11 @@ Use `catkin build` instead:
 ```bash
 catkin build --cmake-args \
     -DCMAKE_BUILD_TYPE=Release \
-    -DFranka_DIR:PATH=~/Debojit_WS/libfranka/build \
-    -DBOOST_ROOT=/usr \
+    -DFranka_DIR=/home/iitgn-robotics/Debojit_WS/libfranka/build \
     -DBoost_NO_SYSTEM_PATHS=OFF \
+    -DBoost_NO_BOOST_CMAKE=ON \
     -DBoost_INCLUDE_DIR=/usr/include \
-    -DBoost_LIBRARY_DIRS=/usr/lib/x86_64-linux-gnu \
-    -DBoost_NO_BOOST_CMAKE=ON
+    -DBoost_LIBRARY_DIRS=/usr/lib/x86_64-linux-gnu
 ```
 
 ---

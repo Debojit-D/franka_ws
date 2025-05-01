@@ -3,7 +3,7 @@
   <name>franka_iisc</name>
   <version>0.1.0</version>
   <description>Custom controllers for Franka Emika Panda, developed at IISc.</description>
-  <maintainer email="your-email@example.com">Your Name</maintainer>
+  <maintainer email="personal@debojit.in">Your Name</maintainer>
   <license>Apache 2.0</license>
 
   <url type="repository">https://github.com/your_repo/franka_iisc</url>
@@ -20,6 +20,9 @@
   <build_depend>roscpp</build_depend>
   <build_depend>urdf</build_depend>
   <build_depend>visualization_msgs</build_depend>
+
+  <!-- ✅ Add dependency to use JointTorqueComparison -->
+  <build_depend>franka_example_controllers</build_depend>
 
   <exec_depend>controller_interface</exec_depend>
   <exec_depend>franka_hw</exec_depend>

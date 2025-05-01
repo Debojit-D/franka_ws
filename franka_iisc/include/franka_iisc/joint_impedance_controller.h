@@ -18,6 +18,9 @@
 #include <franka_hw/franka_model_interface.h>
 #include <franka_hw/trigger_rate.h>
 
+#include <franka_example_controllers/JointTorqueComparison.h>
+
+
 namespace franka_iisc {
 
 class JointImpedanceController : public controller_interface::MultiInterfaceController<
@@ -54,7 +57,7 @@ class JointImpedanceController : public controller_interface::MultiInterfaceCont
 
   franka_hw::TriggerRate rate_trigger_{1.0};
   std::array<double, 7> last_tau_d_{};
-  realtime_tools::RealtimePublisher<JointTorqueComparison> torques_publisher_;
+  realtime_tools::RealtimePublisher<franka_example_controllers::JointTorqueComparison> torques_publisher_;
 };
 
 }  // namespace franka_example_controllers
