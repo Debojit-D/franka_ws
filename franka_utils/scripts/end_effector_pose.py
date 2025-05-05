@@ -5,38 +5,48 @@ from geometry_msgs.msg import Pose
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
-pub = None  # Global publisher handle
+def ee_state_cb(msg):
+    """
+    Convert Franka's 4×4 row‑major EE pose matrix (O_T_EE) to a Pose
+    and publish it on /franka_end_eff_pose, keeping quaternion‑sign
+    continuous across messages.
+    """
+    # --- Extract position ---------------------------------------------------
+    O_T_EE = msg.O_T_EE                      # 16‑element flat list
+    position = np.array(O_T_EE)[12:15]       # x, y, z
 
-def callback(msg):
-    global pub
-    O_T_EE = msg.O_T_EE  # 4x4 row-major matrix (flat 16 elements)
-    position = [O_T_EE[12], O_T_EE[13], O_T_EE[14]]  # Translation part
+    # --- Extract orientation -----------------------------------------------
+    R_mat = np.array(O_T_EE).reshape(4, 4, order='F')[:3, :3]
+    quat = R.from_matrix(R_mat).as_quat()    # [x, y, z, w]
 
-    # Extract rotation matrix (3x3)
-    R_mat = np.array(O_T_EE).reshape(4, 4)[:3, :3]
-    quat = R.from_matrix(R_mat).as_quat()  # [x, y, z, w]
+    # --- Keep quaternion sign continuous -----------------------------------
+    if not hasattr(ee_state_cb, "prev_quat"):
+        ee_state_cb.prev_quat = quat.copy()
 
-    # Log info
-    rospy.loginfo("End-Effector Position: x=%.3f y=%.3f z=%.3f", *position)
-    rospy.loginfo("End-Effector Orientation (quaternion): x=%.5f y=%.5f z=%.5f w=%.5f", *quat)
+    if np.dot(quat, ee_state_cb.prev_quat) < 0.0:
+        quat *= -1.0                         # flip to same hemisphere
+    ee_state_cb.prev_quat = quat
 
-    # Publish Pose
+    # --- Re‑normalise (safety) ---------------------------------------------
+    quat /= np.linalg.norm(quat)
+
+    # --- Log & publish ------------------------------------------------------
+    rospy.loginfo("EE pos  : [%.3f  %.3f  %.3f]", *position)
+    rospy.loginfo("EE quat : [%.5f  %.5f  %.5f  %.5f]", *quat)
+
     pose_msg = Pose()
-    pose_msg.position.x = position[0]
-    pose_msg.position.y = position[1]
-    pose_msg.position.z = position[2]
-    pose_msg.orientation.x = quat[0]
-    pose_msg.orientation.y = quat[1]
-    pose_msg.orientation.z = quat[2]
-    pose_msg.orientation.w = quat[3]
-    pub.publish(pose_msg)
+    pose_msg.position.x, pose_msg.position.y, pose_msg.position.z = position
+    pose_msg.orientation.x, pose_msg.orientation.y, \
+    pose_msg.orientation.z, pose_msg.orientation.w = quat
+    ee_state_cb.pub.publish(pose_msg)
 
-def listener():
-    global pub
-    rospy.init_node('ee_pose_listener', anonymous=True)
-    pub = rospy.Publisher("/franka_end_eff_pose", Pose, queue_size=10)
-    rospy.Subscriber("/franka_state_controller/franka_states", FrankaState, callback)
+def main():
+    rospy.init_node("ee_pose_listener", anonymous=True)
+    ee_state_cb.pub = rospy.Publisher("/franka_end_eff_pose",
+                                      Pose, queue_size=10)
+    rospy.Subscriber("/franka_state_controller/franka_states",
+                     FrankaState, ee_state_cb)
     rospy.spin()
 
-if __name__ == '__main__':
-    listener()
+if __name__ == "__main__":
+    main()
