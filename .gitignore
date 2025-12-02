@@ -23,6 +23,14 @@ install/
 log/
 
 # -----------------------
+# Repo infra / tooling we don't care to track
+# -----------------------
+.devcontainer/
+.github/
+.clang-format
+.clang-tidy
+
+# -----------------------
 # Upstream / vendor Franka packages in this repo
 # (we don't edit these here)
 # -----------------------
@@ -45,6 +53,7 @@ franka.repos
 franka_robot_state_broadcaster/
 franka_ros2/
 franka_semantic_components/
+integration_launch_testing 
 Jenkinsfile
 limits.conf
 LICENSE
