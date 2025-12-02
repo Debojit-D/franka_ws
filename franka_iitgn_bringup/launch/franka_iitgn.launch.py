@@ -18,7 +18,7 @@
 # arm_prefix: Prefix for arm topics (default: '')
 # namespace: Namespace for the robot (default: '')
 # urdf_file: URDF file path relative to franka_description/robots (default: 'fr3/fr3.urdf.xacro')
-# robot_ip: Hostname or IP address of the robot (default: '172.16.0.3')
+# robot_ip: Hostname or IP address of the robot (default: '192.168.1.11')
 # load_gripper: Use Franka Gripper as an end-effector (default: 'false')
 # use_fake_hardware: Use fake hardware (default: 'false')
 # fake_sensor_commands: Fake sensor commands (default: 'false')
@@ -30,7 +30,7 @@
 # franka_robot_state_broadcaster, and optionally franka_gripper, with support
 # for both namespaced and non-namespaced environments.
 # Example:
-# ros2 launch franka_bringup franka.launch.py arm_id:=fr3 namespace:=NS1 robot_ip:=172.16.0.3
+# ros2 launch franka_bringup franka.launch.py arm_id:=fr3 namespace:=NS1 robot_ip:=192.168.1.11
 
 # This is an error prone commandline, you may prefer to write the parameters into a YAML file like:
 #   franka_bringup/config/franka.config.yaml
@@ -191,7 +191,7 @@ def generate_launch_description():
                               default_value='fr3/fr3.urdf.xacro',
                               description='Path to URDF file'),
         DeclareLaunchArgument('robot_ip',
-                              default_value='172.16.0.3',
+                              default_value='192.168.1.11',
                               description='Hostname or IP address of the robot'),
         DeclareLaunchArgument('load_gripper',
                               default_value='false',

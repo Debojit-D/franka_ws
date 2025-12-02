@@ -7,7 +7,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 
-#include <sensor_msgs/msg/joint_state.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>                // for state interfaces
+#include <std_msgs/msg/float64_multi_array.hpp>           // for command interface
 #include <franka_msgs/srv/set_full_collision_behavior.hpp>
 
 using CallbackReturn =
@@ -32,34 +33,36 @@ class JointVelocityController : public controller_interface::ControllerInterface
   CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override;
 
  private:
-  void velocity_command_callback(const sensor_msgs::msg::JointState::SharedPtr msg);
+  // Callback for std_msgs/Float64MultiArray commands
+  void velocity_command_callback(
+      const std_msgs::msg::Float64MultiArray::SharedPtr msg);
 
   // -----------------------
   // Configuration / params
   // -----------------------
   static constexpr size_t num_joints = 7;
 
+  // Prefix for joint names: e.g. "fr3" -> fr3_joint1, ..., fr3_joint7
   std::string arm_id_{"fr3"};
-  bool gazebo_{false};                 // if true, skip Franka hardware service calls
-  bool set_collision_behavior_{true};  // set default collision thresholds on hardware
 
-  double alpha_{0.1};            // smoothing factor in [0..1]
-  double command_timeout_{0.2};  // seconds; watchdog timeout
+  // If true, we are in sim (can be used to skip HW-specific stuff if you want later)
+  bool gazebo_{false};
 
-  // Per-joint velocity limits (rad/s)
-  std::array<double, num_joints> max_joint_velocity_{
-      {2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0}};
+  // If true, try to set default Franka collision thresholds on hardware
+  bool set_collision_behavior_{true};
 
   // -----------------------
   // Runtime state
   // -----------------------
-  std::array<double, num_joints> desired_velocities_{{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}};
-  rclcpp::Time last_cmd_time_{0, 0, RCL_ROS_TIME};
+  // Desired joint velocities (rad/s), after smoothing
+  std::array<double, num_joints> desired_velocities_{
+      {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}};
 
   // -----------------------
   // ROS interfaces
   // -----------------------
-  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr velocity_sub_;
+  // Subscriber to group velocity commands: <controller_name>/commands
+  rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr commands_sub_;
 
   // Franka collision behavior service client (hardware only)
   rclcpp::Client<franka_msgs::srv::SetFullCollisionBehavior>::SharedPtr collision_client_;
