@@ -1,0 +1,220 @@
+// IITGN JointVelocityController
+//
+// - Subscribes to `joint_velocity_command` (sensor_msgs/msg/JointState)
+// - Applies exponential smoothing to commanded velocities
+// - Clamps velocities AND limits acceleration
+// - Watchdog timeout: if commands stop arriving -> smooth braking to zero
+// - (OPTIONAL, real hardware) sets Franka collision behavior via service call
+
+#include "iitgn_controllers/joint_velocity_controller.hpp"
+
+#include <pluginlib/class_list_macros.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+
+#include <franka_msgs/srv/set_full_collision_behavior.hpp>
+#include <iitgn_controllers/default_robot_behavior_utils.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <future>
+#include <string>
+
+namespace iitgn_controllers
+{
+
+// Watchdog timestamp (shared for this controller instance).
+// We keep it in the .cpp so you DON'T need to modify the header.
+static std::atomic<int64_t> g_last_cmd_time_ns{0};
+
+controller_interface::InterfaceConfiguration
+JointVelocityController::command_interface_configuration() const
+{
+  controller_interface::InterfaceConfiguration config;
+  config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
+
+  for (size_t i = 1; i <= num_joints; ++i) {
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
+  }
+  return config;
+}
+
+controller_interface::InterfaceConfiguration
+JointVelocityController::state_interface_configuration() const
+{
+  controller_interface::InterfaceConfiguration config;
+  config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
+
+  for (size_t i = 1; i <= num_joints; ++i) {
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/position");
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
+  }
+  return config;
+}
+
+controller_interface::return_type
+JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
+{
+  auto node = get_node();
+  const auto now = node->now();
+
+  // Control loop dt (seconds)
+  double dt = period.seconds();
+  if (dt <= 0.0) {
+    // Fallback in weird cases (shouldn't normally happen)
+    dt = 0.001;
+  }
+
+  // ----------------------------
+  // Safety #1: Watchdog timeout
+  // ----------------------------
+  constexpr double command_timeout_s = 0.2;   // seconds without cmd -> start braking
+  constexpr double decay_factor      = 0.95;  // exponential braking for desired velocities
+
+  const int64_t last_ns = g_last_cmd_time_ns.load(std::memory_order_relaxed);
+
+  if (last_ns != 0) {
+    const double dt_cmd = (now.nanoseconds() - last_ns) * 1e-9;
+    if (dt_cmd > command_timeout_s) {
+      // Instead of hard zero, gently decay desired velocities
+      for (auto &v : desired_velocities_) {
+        v *= decay_factor;
+      }
+    }
+  } else {
+    // No command ever received -> keep desired_velocities_ as initialized (zero)
+    // (on_activate() already zeroed command interfaces once)
+  }
+
+  // ----------------------------
+  // Safety #2: Clamp + accel limit + write
+  // ----------------------------
+  // Be conservative on real hardware; you can tune these upwards later.
+  constexpr double vmax = 0.5;   // rad/s (max allowed joint velocity)
+  constexpr double amax = 2.0;   // rad/s^2 (max allowed joint acceleration)
+
+  const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_.size());
+
+  for (size_t i = 0; i < n_cmd; ++i) {
+    // Target velocity after clamping
+    double v_target = std::clamp(desired_velocities_[i], -vmax, vmax);
+
+    // Previous command actually sent to hardware
+    double v_prev = command_interfaces_[i].get_value();
+
+    // Acceleration limiting: |v_new - v_prev| <= amax * dt
+    double dv      = v_target - v_prev;
+    double dv_max  = amax * dt;
+    dv             = std::clamp(dv, -dv_max, dv_max);
+    double v_new   = v_prev + dv;
+
+    command_interfaces_[i].set_value(v_new);
+  }
+
+  return controller_interface::return_type::OK;
+}
+
+CallbackReturn JointVelocityController::on_init()
+{
+  try {
+    auto node = get_node();
+
+    velocity_sub_ = node->create_subscription<sensor_msgs::msg::JointState>(
+      "joint_velocity_command",
+      rclcpp::SystemDefaultsQoS(),
+      std::bind(&JointVelocityController::velocity_command_callback, this, std::placeholders::_1));
+
+    desired_velocities_.fill(0.0);
+    g_last_cmd_time_ns.store(0, std::memory_order_relaxed);
+
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR(get_node()->get_logger(), "Exception in on_init: %s", e.what());
+    return CallbackReturn::ERROR;
+  }
+  return CallbackReturn::SUCCESS;
+}
+
+CallbackReturn JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous_state*/)
+{
+  // OPTIONAL: Set collision behavior (hardware). Best-effort.
+  auto node = get_node();
+  const std::string srv_name = "service_server/set_full_collision_behavior";
+
+  auto client = node->create_client<franka_msgs::srv::SetFullCollisionBehavior>(srv_name);
+
+  if (client->wait_for_service(std::chrono::milliseconds(500))) {
+    auto request = iitgn_controllers::DefaultRobotBehavior::getDefaultCollisionBehaviorRequest();
+    auto future = client->async_send_request(request);
+
+    const auto status = future.wait_for(std::chrono::seconds(2));
+    if (status == std::future_status::ready && future.get()) {
+      RCLCPP_INFO(node->get_logger(), "Default Franka collision behavior set.");
+    } else {
+      RCLCPP_WARN(node->get_logger(), "Collision behavior call timed out/failed (continuing).");
+    }
+  } else {
+    RCLCPP_WARN(node->get_logger(),
+                "Collision behavior service '%s' not available (skipping).", srv_name.c_str());
+  }
+
+  return CallbackReturn::SUCCESS;
+}
+
+CallbackReturn JointVelocityController::on_activate(const rclcpp_lifecycle::State & /*previous_state*/)
+{
+  desired_velocities_.fill(0.0);
+  g_last_cmd_time_ns.store(get_node()->now().nanoseconds(), std::memory_order_relaxed);
+
+  // Write zeros once immediately (extra safety)
+  const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_.size());
+  for (size_t i = 0; i < n_cmd; ++i) {
+    command_interfaces_[i].set_value(0.0);
+  }
+
+  return CallbackReturn::SUCCESS;
+}
+
+// ✅ THIS FIXES YOUR "undefined symbol ... on_deactivate" CRASH
+CallbackReturn JointVelocityController::on_deactivate(const rclcpp_lifecycle::State & /*previous_state*/)
+{
+  desired_velocities_.fill(0.0);
+  g_last_cmd_time_ns.store(0, std::memory_order_relaxed);
+
+  const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_.size());
+  for (size_t i = 0; i < n_cmd; ++i) {
+    command_interfaces_[i].set_value(0.0);
+  }
+
+  return CallbackReturn::SUCCESS;
+}
+
+void JointVelocityController::velocity_command_callback(
+  const sensor_msgs::msg::JointState::SharedPtr msg)
+{
+  constexpr double alpha = 0.1;  // smoothing of incoming commands
+
+  if (!msg || msg->velocity.empty()) {
+    // Empty/invalid message -> treat as "explicit stop" but still update timestamp
+    desired_velocities_.fill(0.0);
+    g_last_cmd_time_ns.store(get_node()->now().nanoseconds(), std::memory_order_relaxed);
+    return;
+  }
+
+  const size_t n = std::min(msg->velocity.size(), desired_velocities_.size());
+  for (size_t i = 0; i < n; ++i) {
+    desired_velocities_[i] =
+      alpha * msg->velocity[i] + (1.0 - alpha) * desired_velocities_[i];
+  }
+  for (size_t i = n; i < desired_velocities_.size(); ++i) {
+    desired_velocities_[i] = 0.0;
+  }
+
+  // ✅ update watchdog timestamp on every valid callback
+  g_last_cmd_time_ns.store(get_node()->now().nanoseconds(), std::memory_order_relaxed);
+}
+
+}  // namespace iitgn_controllers
+
+PLUGINLIB_EXPORT_CLASS(iitgn_controllers::JointVelocityController,
+                       controller_interface::ControllerInterface)
