@@ -118,7 +118,6 @@ CallbackReturn JointVelocityController::on_init()
 {
   try {
     auto node = get_node();
-
     // Subscribe to std_msgs/Float64MultiArray on "commands"
     // Full topic becomes: /<ns>/<controller_name>/commands
     commands_sub_ = node->create_subscription<std_msgs::msg::Float64MultiArray>(
