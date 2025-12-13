@@ -130,8 +130,8 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
   // ----------------------------
   // Safety #2: Clamp + accel limit + write
   // ----------------------------
-  constexpr double vmax = 0.5;   // rad/s (max allowed joint velocity)
-  constexpr double amax = 2.0;   // rad/s^2 (max allowed joint acceleration)
+  constexpr double vmax = 2;   // rad/s (max allowed joint velocity)
+  constexpr double amax = 4.0;   // rad/s^2 (max allowed joint acceleration)
 
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_.size());
 
