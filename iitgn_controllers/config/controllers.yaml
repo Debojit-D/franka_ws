@@ -2,9 +2,13 @@
 # Works both with and without namespace, using /** blocks.
 
 # ============================================================
-# Controller manager + controller type registrations
+# Everything under ONE /** block (IMPORTANT!)
 # ============================================================
 /**:
+
+  # ============================================================
+  # Controller manager + controller type registrations
+  # ============================================================
   controller_manager:
     ros__parameters:
       update_rate: 1000
@@ -87,11 +91,9 @@
         type: iitgn_controllers/MoveToStartController
 
 
-# ============================================================
-# Common per-controller parameters
-# ============================================================
-
-/**:
+  # ============================================================
+  # Common per-controller parameters
+  # ============================================================
   franka_robot_state_broadcaster:
     ros__parameters:
       lock_try_count: 5
@@ -99,7 +101,6 @@
       lock_log_error: true
       lock_update_success: false
 
-/**:
   joint_state_broadcaster:
     ros__parameters:
       arm_id: "fr3"
@@ -113,31 +114,25 @@
         - fr3_joint7
 
 
-# ============================================================
-# Franka example controller params
-# ============================================================
-
-/**:
+  # ============================================================
+  # Franka example controller params
+  # ============================================================
   cartesian_elbow_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   cartesian_orientation_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   cartesian_pose_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   cartesian_velocity_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   elbow_example_controller:
     ros__parameters:
       arm_id: "fr3"
@@ -150,62 +145,51 @@
         - fr3_joint6
         - fr3_joint7
 
-/**:
   gravity_compensation_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   joint_position_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   joint_velocity_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   model_example_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   joint_impedance_example_controller:
     ros__parameters:
       arm_id: "fr3"
       k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
 
-/**:
   joint_impedance_with_ik_example_controller:
     ros__parameters:
       arm_id: "fr3"
       k_gains: [600.0, 600.0, 600.0, 600.0, 250.0, 150.0, 50.0]
       d_gains: [30.0, 30.0, 30.0, 30.0, 10.0, 10.0, 5.0]
 
-/**:
   move_to_start_example_controller:
     ros__parameters:
       k_gains: [600.0, 600.0, 600.0, 600.0, 250.0, 150.0, 50.0]
       d_gains: [30.0, 30.0, 30.0, 30.0, 10.0, 10.0, 5.0]
 
 
-# ============================================================
-# IITGN controller params
-# ============================================================
-
-/**:
+  # ============================================================
+  # IITGN controller params
+  # ============================================================
   cartesian_velocity_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   joint_velocity_controller:
     ros__parameters:
       arm_id: "fr3"
 
-/**:
   impedance_controller:
     ros__parameters:
       arm_id: "fr3"
@@ -213,13 +197,12 @@
       k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
       m_gains: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-      impedance_mode: "compliance_motion"   # "cartesian", "joint", "joint_velocity"
+      impedance_mode: "compliant_motion"
       compliance_factor: 0.5
       motion_amplitude: 0.3
       motion_frequency: 0.2
-      target_position: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+      target_position: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]     # <-- stays empty now (will actually apply)
 
-/**:
   gripper_topic_controller:
     ros__parameters:
       arm_id: "fr3"
@@ -231,28 +214,21 @@
       epsilon_inner: 0.03
       epsilon_outer: 0.03
 
-/**:
   move_to_start_controller:
     ros__parameters:
       arm_id: "fr3"
       k_gains: [600.0, 600.0, 600.0, 600.0, 250.0, 150.0, 50.0]
       d_gains: [30.0, 30.0, 30.0, 30.0, 10.0, 10.0, 5.0]
 
-/**:
   joint_position_controller:
     ros__parameters:
       arm_id: "fr3"
-
       kp_gains: [400.0, 400.0, 400.0, 400.0, 250.0, 150.0, 50.0]
       kd_gains: [30.0, 30.0, 30.0, 30.0, 20.0, 15.0, 5.0]
       ki_gains: [10.0, 10.0, 10.0, 10.0, 5.0, 5.0, 2.0]
-
       target_position: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
       control_mode: "position_control"
-
       trajectory_duration: 5.0
-
       motion_amplitude: 0.5
       motion_frequency: 0.2
-
       command_topic: "/joint_position_command"

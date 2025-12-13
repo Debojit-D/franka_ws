@@ -213,11 +213,11 @@
       k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
       m_gains: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-      impedance_mode: "compliance_motion"   # "cartesian", "joint", "joint_velocity"
+      impedance_mode: "compliant_motion"   # "cartesian", "joint", "joint_velocity"
       compliance_factor: 0.5
       motion_amplitude: 0.3
       motion_frequency: 0.2
-      target_position: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+      target_position: []
 
 /**:
   gripper_topic_controller:
