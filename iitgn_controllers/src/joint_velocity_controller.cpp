@@ -303,8 +303,6 @@ void JointVelocityController::velocity_command_callback(
 controller_interface::return_type
 JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
 {
-  auto node = get_node();
-
   // dt from controller manager
   double dt = period.seconds();
   if (dt <= 0.0) {
@@ -325,14 +323,9 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
         desired_velocities_rt_ = *cmd;
       }
 
-      // Watchdog recovery log (transition only)
-      if (watchdog_active_) {
-        RCLCPP_INFO(
-          node->get_logger(),
-          "JointVelocityController watchdog recovered: last command %.3f s ago.",
-          dt_cmd);
-        watchdog_active_ = false;
-      }
+      // No logging here (avoid jitter at 1kHz)
+      watchdog_active_ = false;
+
     } else {
       // No recent commands -> decay toward zero (smooth braking)
       for (auto & v : desired_velocities_rt_) {
@@ -342,13 +335,8 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
         }
       }
 
-      if (!watchdog_active_) {
-        RCLCPP_WARN(
-          node->get_logger(),
-          "JointVelocityController watchdog timeout: no commands for %.3f s. Decaying velocities towards zero.",
-          dt_cmd);
-        watchdog_active_ = true;
-      }
+      // No logging here (avoid jitter at 1kHz)
+      watchdog_active_ = true;
     }
   }
   // else: no command ever received -> keep zeros
@@ -387,6 +375,7 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 
   return controller_interface::return_type::OK;
 }
+
 
 }  // namespace iitgn_controllers
 
