@@ -174,7 +174,7 @@
   joint_impedance_example_controller:
     ros__parameters:
       arm_id: "fr3"
-      k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
+      k_gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
 
 /**:
@@ -209,15 +209,39 @@
   impedance_controller:
     ros__parameters:
       arm_id: "fr3"
+
+      # Keep existing pub-sub API for pose / joint / config:
       command_topic: "/impedance_command"
-      k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
-      d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
+      # Subscribed topics used internally:
+      #   /impedance_command          (geometry_msgs/PoseStamped)
+      #   /impedance_command_joint    (sensor_msgs/JointState)
+      #   /impedance_command_config   (std_msgs/String)
+
+      # Embedded bridge input (your existing velocity scripts publish here):
+      cmd_topic: "/NS_1/joint_velocity_controller/commands"
+      # Expected message: std_msgs/Float64MultiArray (size 7) representing joint velocities
+
+      # Gains (set k=0 if you want pure damping / compliance-like behavior)
+      k_gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+      d_gains: [15.0, 15.0, 15.0, 15.0, 8.0, 8.0, 8.0]
       m_gains: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-      impedance_mode: "compliance_motion"   # "cartesian", "joint", "joint_velocity"
+
+      # IMPORTANT: must match the strings in your C++:
+      impedance_mode: "compliant_motion"   # position_impedance | trajectory_impedance | sinusoidal_impedance | compliant_motion
+
       compliance_factor: 0.5
       motion_amplitude: 0.3
       motion_frequency: 0.2
+
+      # Used in POSITION / TRAJECTORY modes (and as "home" target sometimes)
       target_position: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+
+      # Used for smooth external point-to-point commands
+      trajectory_duration: 5.0
+
+      # Used by applyVelocityFilter(alpha)
+      velocity_filter_alpha: 0.1
+
 
 /**:
   gripper_topic_controller:

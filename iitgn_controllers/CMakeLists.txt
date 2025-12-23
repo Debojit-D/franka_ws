@@ -45,6 +45,7 @@ target_include_directories(${PROJECT_NAME}
 )
 
 ament_target_dependencies(${PROJECT_NAME}
+  realtime_tools
   controller_interface
   pluginlib
   rclcpp
