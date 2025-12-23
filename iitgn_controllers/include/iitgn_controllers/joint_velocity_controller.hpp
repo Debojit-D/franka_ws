@@ -63,8 +63,14 @@ private:
   // Callback -> update handoff
   realtime_tools::RealtimeBuffer<std::array<double, num_joints>> rt_cmd_;
 
-  // Per-instance watchdog timestamp (steady clock nanoseconds)
-  std::atomic<int64_t> last_cmd_time_ns_{0};
+  // -----------------------
+  // Watchdog state (NO CLOCKS IN update())
+  // -----------------------
+  // Set true in callback when any command arrives; update() consumes it via exchange(false)
+  std::atomic<bool> new_cmd_{false};
+
+  // Accumulates dt in update(); reset to 0 when new_cmd_ observed
+  double time_since_cmd_{0.0};
 
   // Transition flags (must be per-instance; NOT static)
   bool watchdog_active_{false};

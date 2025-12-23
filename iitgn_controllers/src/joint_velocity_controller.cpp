@@ -1,4 +1,4 @@
-// IITGN JointVelocityController (FIXED)
+// IITGN JointVelocityController (FIXED - no clock in update)
 //
 // Subscribes to:   ~/commands   (std_msgs/msg/Float64MultiArray)
 // Writes to:       command_interfaces_[i]  (joint velocity)
@@ -6,15 +6,19 @@
 // Safety + smoothness:
 //  - Input smoothing (exp moving average) done in ROS callback thread
 //  - RT-safe handoff of latest command to update() via RealtimeBuffer
-//  - Watchdog timeout (steady clock): if commands stop -> exponential decay to zero
+//  - Watchdog timeout: if commands stop -> exponential decay to zero
 //  - Deadband: kill tiny velocities to avoid micro-jitter
 //  - Clamp velocities and limit acceleration
 //
-// Key fixes vs previous version:
-//  1) No global/shared watchdog timestamp (prevents cross-controller coupling).
-//  2) No static locals used as instance state (prevents cross-instance coupling).
-//  3) No data race between callback() and update() for desired_velocities_.
-//     Uses realtime_tools::RealtimeBuffer to safely transfer commands.
+// Change implemented here (ONLY):
+//  ✅ Remove steady_clock calls from update()
+//  ✅ Replace "timestamp age" with:
+//      - atomic new_cmd_ flag (set in callback)
+//      - time_since_cmd_ accumulator (advanced by period.dt in update)
+//
+// Old behavior: “if last message older than timeout → decay”
+// New behavior: “if no new message for longer than timeout → decay”
+// Same semantics, cheaper RT.
 //
 
 #include "iitgn_controllers/joint_velocity_controller.hpp"
@@ -24,7 +28,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -43,15 +46,6 @@ static constexpr double COMMAND_TIMEOUT_S = 0.5; // [s] watchdog timeout
 static constexpr double DECAY_FACTOR      = 0.95;// watchdog decay per update tick
 
 static constexpr double SMOOTH_ALPHA      = 0.10;// smoothing of incoming commands (EMA)
-
-// -----------------------
-// Steady clock helper
-// -----------------------
-static inline int64_t steady_now_ns()
-{
-  using namespace std::chrono;
-  return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
-}
 
 // ============================================================================
 // Interface configs
@@ -89,22 +83,16 @@ JointVelocityController::state_interface_configuration() const
 CallbackReturn JointVelocityController::on_init()
 {
   try {
-    // Declare parameters (safe in controller lifecycle)
-    // You can override these in YAML under your controller namespace.
     auto_declare<std::string>("arm_id", arm_id_);
     auto_declare<bool>("gazebo", gazebo_);
 
-    // Initialize RT-side command storage (what update() uses)
     desired_velocities_rt_.fill(0.0);
-
-    // Initialize callback-side smoothing state
     smoothed_velocities_cb_.fill(0.0);
-
-    // Initialize RT buffer with zeros
     rt_cmd_.writeFromNonRT(desired_velocities_rt_);
 
-    // No command received yet
-    last_cmd_time_ns_.store(0, std::memory_order_relaxed);
+    // NEW: flag + accumulator (no clocks in update)
+    new_cmd_.store(false, std::memory_order_relaxed);
+    time_since_cmd_ = 0.0;
 
     watchdog_active_   = false;
     saw_first_command_ = false;
@@ -119,7 +107,6 @@ CallbackReturn JointVelocityController::on_init()
 
 // ============================================================================
 // on_configure()
-// IMPORTANT: must exist (exact signature) or you get undefined symbol at dlopen.
 // ============================================================================
 CallbackReturn
 JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous_state*/)
@@ -127,14 +114,9 @@ JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous
   try {
     auto node = get_node();
 
-    // Read parameters
     arm_id_ = node->get_parameter("arm_id").as_string();
     gazebo_ = node->get_parameter("gazebo").as_bool();
 
-    // QoS for velocity streaming:
-    // - KeepLast(1): only latest matters
-    // - BestEffort: typical for fast controllers
-    // - Volatile durability
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1))
                  .best_effort()
                  .durability_volatile();
@@ -144,7 +126,7 @@ JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous
       qos,
       std::bind(&JointVelocityController::velocity_command_callback, this, std::placeholders::_1));
 
-    // Log where we subscribed (Humble lifecycle nodes don't have get_fully_qualified_name())
+    // Log where we subscribed (ok here; NOT in update)
     const std::string node_ns   = node->get_namespace();
     const std::string node_name = node->get_name();
 
@@ -183,8 +165,9 @@ JointVelocityController::on_activate(const rclcpp_lifecycle::State & /*previous_
   smoothed_velocities_cb_.fill(0.0);
   rt_cmd_.writeFromNonRT(desired_velocities_rt_);
 
-  // Still treat as "no command received" until callback updates timestamp
-  last_cmd_time_ns_.store(0, std::memory_order_relaxed);
+  // NEW: reset flag + accumulator
+  new_cmd_.store(false, std::memory_order_relaxed);
+  time_since_cmd_ = 0.0;
 
   watchdog_active_   = false;
   saw_first_command_ = false;
@@ -197,7 +180,6 @@ JointVelocityController::on_activate(const rclcpp_lifecycle::State & /*previous_
     command_interfaces_.size(),
     num_joints);
 
-  // Write zeros once immediately
   for (size_t i = 0; i < n_cmd; ++i) {
     command_interfaces_[i].set_value(0.0);
   }
@@ -214,7 +196,10 @@ JointVelocityController::on_deactivate(const rclcpp_lifecycle::State & /*previou
   desired_velocities_rt_.fill(0.0);
   smoothed_velocities_cb_.fill(0.0);
   rt_cmd_.writeFromNonRT(desired_velocities_rt_);
-  last_cmd_time_ns_.store(0, std::memory_order_relaxed);
+
+  // NEW: reset flag + accumulator
+  new_cmd_.store(false, std::memory_order_relaxed);
+  time_since_cmd_ = 0.0;
 
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
   for (size_t i = 0; i < n_cmd; ++i) {
@@ -230,7 +215,7 @@ JointVelocityController::on_deactivate(const rclcpp_lifecycle::State & /*previou
 //  - Applies smoothing (EMA)
 //  - Applies deadband
 //  - Writes latest command into RT buffer
-//  - Updates per-instance watchdog timestamp using steady clock
+//  - NEW: sets atomic new_cmd_ flag (no timestamps)
 // ============================================================================
 void JointVelocityController::velocity_command_callback(
   const std_msgs::msg::Float64MultiArray::SharedPtr msg)
@@ -240,11 +225,13 @@ void JointVelocityController::velocity_command_callback(
   std::array<double, num_joints> cmd_out{};
   cmd_out.fill(0.0);
 
-  // Empty message = explicit stop (but still updates watchdog timestamp)
+  // Empty message = explicit stop
   if (!msg || msg->data.empty()) {
     smoothed_velocities_cb_.fill(0.0);
     rt_cmd_.writeFromNonRT(smoothed_velocities_cb_);
-    last_cmd_time_ns_.store(steady_now_ns(), std::memory_order_relaxed);
+
+    // NEW: mark that a command event happened
+    new_cmd_.store(true, std::memory_order_release);
 
     if (!saw_first_command_) {
       RCLCPP_INFO(
@@ -256,14 +243,12 @@ void JointVelocityController::velocity_command_callback(
 
   const size_t n = std::min(msg->data.size(), cmd_out.size());
 
-  // Exponential smoothing on callback side (no RT constraints here)
+  // Exponential smoothing on callback side
   for (size_t i = 0; i < n; ++i) {
     const double raw = msg->data[i];
 
-    // EMA: new = a*raw + (1-a)*prev
     double v = SMOOTH_ALPHA * raw + (1.0 - SMOOTH_ALPHA) * smoothed_velocities_cb_[i];
 
-    // Deadband at the source
     if (std::abs(v) < EPS_VEL) {
       v = 0.0;
     }
@@ -272,17 +257,15 @@ void JointVelocityController::velocity_command_callback(
     cmd_out[i] = v;
   }
 
-  // Remaining joints (if msg shorter) are zeroed
   for (size_t i = n; i < cmd_out.size(); ++i) {
     smoothed_velocities_cb_[i] = 0.0;
     cmd_out[i] = 0.0;
   }
 
-  // RT-safe handoff
   rt_cmd_.writeFromNonRT(cmd_out);
 
-  // Update watchdog timestamp (steady clock, per-instance)
-  last_cmd_time_ns_.store(steady_now_ns(), std::memory_order_relaxed);
+  // NEW: mark that a command event happened
+  new_cmd_.store(true, std::memory_order_release);
 
   if (!saw_first_command_) {
     saw_first_command_ = true;
@@ -296,50 +279,44 @@ void JointVelocityController::velocity_command_callback(
 // ============================================================================
 // update()  (controller manager loop)
 //  - Reads latest command from RT buffer
-//  - Watchdog: if commands stale -> decay velocities toward zero
+//  - Watchdog: if no new commands for longer than timeout -> decay velocities
 //  - Clamp + accel limit
 //  - Writes to command interfaces
+//
+// ✅ No clock calls / no logging here.
 // ============================================================================
 controller_interface::return_type
 JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
 {
-  // dt from controller manager
   double dt = period.seconds();
   if (dt <= 0.0) {
-    dt = 0.001;  // fallback (rare)
+    dt = 0.001;
   }
 
   // ----------------------------
   // 1) Pull latest command OR watchdog-decay
   // ----------------------------
-  const int64_t last_ns = last_cmd_time_ns_.load(std::memory_order_relaxed);
+  const bool got_new = new_cmd_.exchange(false, std::memory_order_acq_rel);
 
-  if (last_ns != 0) {
-    const double dt_cmd = (steady_now_ns() - last_ns) * 1e-9;
+  if (got_new) {
+    if (const auto* cmd = rt_cmd_.readFromRT()) {
+      desired_velocities_rt_ = *cmd;
+    }
+    time_since_cmd_ = 0.0;
+    watchdog_active_ = false;
+  } else {
+    time_since_cmd_ += dt;
 
-    if (dt_cmd <= COMMAND_TIMEOUT_S) {
-      // Commands are recent -> use latest from realtime buffer
-      if (const auto * cmd = rt_cmd_.readFromRT()) {
-        desired_velocities_rt_ = *cmd;
-      }
-
-      // No logging here (avoid jitter at 1kHz)
-      watchdog_active_ = false;
-
-    } else {
-      // No recent commands -> decay toward zero (smooth braking)
-      for (auto & v : desired_velocities_rt_) {
+    if (time_since_cmd_ > COMMAND_TIMEOUT_S) {
+      for (auto& v : desired_velocities_rt_) {
         v *= DECAY_FACTOR;
         if (std::abs(v) < EPS_VEL) {
           v = 0.0;
         }
       }
-
-      // No logging here (avoid jitter at 1kHz)
       watchdog_active_ = true;
     }
   }
-  // else: no command ever received -> keep zeros
 
   // ----------------------------
   // 2) Clamp + accel limit + write
@@ -347,25 +324,20 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
 
   for (size_t i = 0; i < n_cmd; ++i) {
-    // Target velocity after clamping
     double v_target = std::clamp(desired_velocities_rt_[i], -V_MAX, V_MAX);
 
-    // Deadband
     if (std::abs(v_target) < EPS_VEL) {
       v_target = 0.0;
     }
 
-    // Previous command actually sent to hardware
     const double v_prev = command_interfaces_[i].get_value();
 
-    // Accel limiting: |v_new - v_prev| <= A_MAX * dt
     const double dv_max = A_MAX * dt;
     double dv = v_target - v_prev;
     dv = std::clamp(dv, -dv_max, dv_max);
 
     double v_new = v_prev + dv;
 
-    // Final deadband
     if (std::abs(v_new) < EPS_VEL) {
       v_new = 0.0;
     }
@@ -375,7 +347,6 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 
   return controller_interface::return_type::OK;
 }
-
 
 }  // namespace iitgn_controllers
 
