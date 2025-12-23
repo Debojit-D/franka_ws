@@ -68,7 +68,7 @@ class CartesianTeleopDLS(Node):
         self.declare_parameter("base_link", "fr3_link0")
         self.declare_parameter("tip_link", "fr3_link8")
 
-        self.declare_parameter("rate_hz", 100.0)
+        self.declare_parameter("rate_hz", 1000.0)
 
         self.declare_parameter("v_lin", V_LIN_DEFAULT)
         self.declare_parameter("v_ang", V_ANG_DEFAULT)

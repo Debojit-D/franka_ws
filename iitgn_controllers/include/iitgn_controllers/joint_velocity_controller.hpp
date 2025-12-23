@@ -36,7 +36,6 @@ public:
   CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override;
 
 private:
-  // Callback for std_msgs/Float64MultiArray commands
   void velocity_command_callback(
     const std_msgs::msg::Float64MultiArray::SharedPtr msg);
 
@@ -72,8 +71,7 @@ private:
   // Accumulates dt in update(); reset to 0 when new_cmd_ observed
   double time_since_cmd_{0.0};
 
-  // Transition flags (must be per-instance; NOT static)
-  bool watchdog_active_{false};
+  // For one-time info logging in callback
   bool saw_first_command_{false};
 
   // -----------------------
