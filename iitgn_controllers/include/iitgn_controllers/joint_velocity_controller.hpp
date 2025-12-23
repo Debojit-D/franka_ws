@@ -44,31 +44,25 @@ private:
   // -----------------------
   static constexpr size_t num_joints = 7;
 
-  // Prefix for joint names: e.g. "fr3" -> fr3_joint1, ..., fr3_joint7
   std::string arm_id_{"fr3"};
-
-  // If true, we are in sim (can be used to skip HW-specific stuff later)
   bool gazebo_{false};
 
   // -----------------------
   // Runtime state
   // -----------------------
-  // RT-side command vector actually used by update()
   std::array<double, num_joints> desired_velocities_rt_{{0, 0, 0, 0, 0, 0, 0}};
 
-  // Callback-side smoothing state (EMA)
+  // NEW: last command actually sent (avoid command_interfaces_[i].get_value() in update)
+  std::array<double, num_joints> last_sent_{{0, 0, 0, 0, 0, 0, 0}};
+
   std::array<double, num_joints> smoothed_velocities_cb_{{0, 0, 0, 0, 0, 0, 0}};
 
-  // Callback -> update handoff
   realtime_tools::RealtimeBuffer<std::array<double, num_joints>> rt_cmd_;
 
   // -----------------------
   // Watchdog state (NO CLOCKS IN update())
   // -----------------------
-  // Set true in callback when any command arrives; update() consumes it via exchange(false)
   std::atomic<bool> new_cmd_{false};
-
-  // Accumulates dt in update(); reset to 0 when new_cmd_ observed
   double time_since_cmd_{0.0};
 
   // For one-time info logging in callback

@@ -1,4 +1,4 @@
-// IITGN JointVelocityController (FIXED - no clock in update)
+// IITGN JointVelocityController (FIXED - no clock in update, fewer RT calls)
 //
 // Subscribes to:   ~/commands   (std_msgs/msg/Float64MultiArray)
 // Writes to:       command_interfaces_[i]  (joint velocity)
@@ -10,11 +10,9 @@
 //  - Deadband: kill tiny velocities to avoid micro-jitter
 //  - Clamp velocities and limit acceleration
 //
-// Changes implemented here:
-//  ✅ Remove steady_clock calls from update()
-//  ✅ Watchdog uses new_cmd_ flag + time_since_cmd_ accumulator
-//  ✅ Remove watchdog_active_ (unused)
-//  ✅ Remove state interfaces (not used by this controller)
+// Changes implemented here (requested):
+//  A) Remove logs in callback except "first velocity command" (no other RCLCPP in callback)
+//  B) Remove command_interfaces_[i].get_value() in update() by tracking last_sent_[] locally
 //
 
 #include "iitgn_controllers/joint_velocity_controller.hpp"
@@ -52,7 +50,6 @@ JointVelocityController::command_interface_configuration() const
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
 
-  // Expect joint velocity interfaces: <arm_id_>_joint1/velocity, ...
   for (size_t i = 1; i <= num_joints; ++i) {
     config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
   }
@@ -81,11 +78,13 @@ CallbackReturn JointVelocityController::on_init()
     smoothed_velocities_cb_.fill(0.0);
     rt_cmd_.writeFromNonRT(desired_velocities_rt_);
 
-    // Flag + accumulator (no clocks in update)
     new_cmd_.store(false, std::memory_order_relaxed);
     time_since_cmd_ = 0.0;
 
     saw_first_command_ = false;
+
+    // NEW: track last command actually sent (avoid command_interfaces_[i].get_value() in update)
+    last_sent_.fill(0.0);
 
   } catch (const std::exception & e) {
     RCLCPP_ERROR(get_node()->get_logger(), "Exception in on_init: %s", e.what());
@@ -116,7 +115,7 @@ JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous
       qos,
       std::bind(&JointVelocityController::velocity_command_callback, this, std::placeholders::_1));
 
-    // Log where we subscribed (ok here; NOT in update)
+    // Logging is OK here (NOT in update)
     const std::string node_ns   = node->get_namespace();
     const std::string node_name = node->get_name();
 
@@ -155,11 +154,13 @@ JointVelocityController::on_activate(const rclcpp_lifecycle::State & /*previous_
   smoothed_velocities_cb_.fill(0.0);
   rt_cmd_.writeFromNonRT(desired_velocities_rt_);
 
-  // Reset flag + accumulator
   new_cmd_.store(false, std::memory_order_relaxed);
   time_since_cmd_ = 0.0;
 
   saw_first_command_ = false;
+
+  // NEW: reset last_sent_ and write zeros once
+  last_sent_.fill(0.0);
 
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
 
@@ -186,9 +187,11 @@ JointVelocityController::on_deactivate(const rclcpp_lifecycle::State & /*previou
   smoothed_velocities_cb_.fill(0.0);
   rt_cmd_.writeFromNonRT(desired_velocities_rt_);
 
-  // Reset flag + accumulator
   new_cmd_.store(false, std::memory_order_relaxed);
   time_since_cmd_ = 0.0;
+
+  // NEW: reset last_sent_
+  last_sent_.fill(0.0);
 
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
   for (size_t i = 0; i < n_cmd; ++i) {
@@ -204,35 +207,28 @@ JointVelocityController::on_deactivate(const rclcpp_lifecycle::State & /*previou
 //  - Applies smoothing (EMA)
 //  - Applies deadband
 //  - Writes latest command into RT buffer
-//  - Sets atomic new_cmd_ flag (no timestamps)
+//  - Sets atomic new_cmd_ flag
+//
+// Requested change A:
+//   Only keep "first velocity command" log
+//   No log for empty/stop message
 // ============================================================================
 void JointVelocityController::velocity_command_callback(
   const std_msgs::msg::Float64MultiArray::SharedPtr msg)
 {
-  auto node = get_node();
-
   std::array<double, num_joints> cmd_out{};
   cmd_out.fill(0.0);
 
-  // Empty message = explicit stop
+  // Empty message = explicit stop (still considered "new command event")
   if (!msg || msg->data.empty()) {
     smoothed_velocities_cb_.fill(0.0);
     rt_cmd_.writeFromNonRT(smoothed_velocities_cb_);
-
-    // Mark that a command event happened
     new_cmd_.store(true, std::memory_order_release);
-
-    if (!saw_first_command_) {
-      RCLCPP_INFO(
-        node->get_logger(),
-        "JointVelocityController received empty/stop command before any non-zero command.");
-    }
     return;
   }
 
   const size_t n = std::min(msg->data.size(), cmd_out.size());
 
-  // Exponential smoothing on callback side
   for (size_t i = 0; i < n; ++i) {
     const double raw = msg->data[i];
 
@@ -252,14 +248,12 @@ void JointVelocityController::velocity_command_callback(
   }
 
   rt_cmd_.writeFromNonRT(cmd_out);
-
-  // Mark that a command event happened
   new_cmd_.store(true, std::memory_order_release);
 
   if (!saw_first_command_) {
     saw_first_command_ = true;
     RCLCPP_INFO(
-      node->get_logger(),
+      get_node()->get_logger(),
       "JointVelocityController received first velocity command (%zu elements).",
       msg->data.size());
   }
@@ -267,12 +261,10 @@ void JointVelocityController::velocity_command_callback(
 
 // ============================================================================
 // update()  (controller manager loop)
-//  - Reads latest command from RT buffer
-//  - Watchdog: if no new commands for longer than timeout -> decay velocities
-//  - Clamp + accel limit
-//  - Writes to command interfaces
 //
-// ✅ No clock calls / no logging here.
+// Requested change B:
+//   Do NOT call command_interfaces_[i].get_value().
+//   Use last_sent_[i] as "previous command" for accel limiting.
 // ============================================================================
 controller_interface::return_type
 JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
@@ -282,9 +274,7 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
     dt = 0.001;
   }
 
-  // ----------------------------
   // 1) Pull latest command OR watchdog-decay
-  // ----------------------------
   const bool got_new = new_cmd_.exchange(false, std::memory_order_acq_rel);
 
   if (got_new) {
@@ -305,9 +295,7 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
     }
   }
 
-  // ----------------------------
   // 2) Clamp + accel limit + write
-  // ----------------------------
   const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
   const double dv_max = A_MAX * dt;
 
@@ -318,8 +306,10 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
       v_target = 0.0;
     }
 
-    const double v_prev = command_interfaces_[i].get_value();
+    // Previous command we *sent* last cycle (no interface read)
+    const double v_prev = last_sent_[i];
 
+    // Accel limiting
     double dv = v_target - v_prev;
     dv = std::clamp(dv, -dv_max, dv_max);
 
@@ -330,6 +320,7 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
     }
 
     command_interfaces_[i].set_value(v_new);
+    last_sent_[i] = v_new;  // keep local state
   }
 
   return controller_interface::return_type::OK;
