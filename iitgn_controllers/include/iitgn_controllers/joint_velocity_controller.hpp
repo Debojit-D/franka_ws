@@ -50,13 +50,19 @@ private:
   // -----------------------
   // Runtime state
   // -----------------------
+  // Latest target command used by update() (read from rt_cmd_)
   std::array<double, num_joints> desired_velocities_rt_{{0, 0, 0, 0, 0, 0, 0}};
 
-  // NEW: last command actually sent (avoid command_interfaces_[i].get_value() in update)
+  // Last command actually SENT to hardware (used for accel/jerk limiting)
   std::array<double, num_joints> last_sent_{{0, 0, 0, 0, 0, 0, 0}};
 
+  // NEW: last acceleration SENT (for jerk limiting => continuous acceleration)
+  std::array<double, num_joints> last_acc_{{0, 0, 0, 0, 0, 0, 0}};
+
+  // (Optional) smoothing state in callback thread (EMA on incoming messages)
   std::array<double, num_joints> smoothed_velocities_cb_{{0, 0, 0, 0, 0, 0, 0}};
 
+  // RT buffer for command handoff
   realtime_tools::RealtimeBuffer<std::array<double, num_joints>> rt_cmd_;
 
   // -----------------------
