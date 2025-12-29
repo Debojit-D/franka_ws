@@ -58,7 +58,11 @@ controller_interface::InterfaceConfiguration
 JointVelocityController::state_interface_configuration() const
 {
   controller_interface::InterfaceConfiguration config;
-  config.type = controller_interface::interface_configuration_type::NONE;
+  config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
+
+  for (size_t i = 1; i <= num_joints; ++i) {
+    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
+  }
   return config;
 }
 
@@ -152,23 +156,28 @@ JointVelocityController::on_activate(const rclcpp_lifecycle::State & /*previous_
 
   new_cmd_.store(false, std::memory_order_relaxed);
   time_since_cmd_ = 0.0;
-
   saw_first_command_ = false;
 
-  last_sent_.fill(0.0);
-  last_acc_.fill(0.0);   // <-- requires header member
+  // --- Sanity checks ---
+  if (command_interfaces_.size() < num_joints || state_interfaces_.size() < num_joints) {
+    RCLCPP_ERROR(
+      node->get_logger(),
+      "Activate failed: command_if=%zu state_if=%zu (need %zu). Check arm_id / interface names.",
+      command_interfaces_.size(), state_interfaces_.size(), num_joints);
+    return CallbackReturn::ERROR;
+  }
 
-  const size_t n_cmd = std::min(command_interfaces_.size(), desired_velocities_rt_.size());
+  // --- Initialize from current measured joint velocities to avoid a step at takeover ---
+  for (size_t i = 0; i < num_joints; ++i) {
+    const double v_meas = state_interfaces_[i].get_value();
+    last_sent_[i] = v_meas;
+    last_acc_[i]  = 0.0;
+    command_interfaces_[i].set_value(v_meas);  // start exactly at current
+  }
 
   RCLCPP_INFO(
     node->get_logger(),
-    "JointVelocityController activated with %zu command interfaces (num_joints=%zu)",
-    command_interfaces_.size(),
-    num_joints);
-
-  for (size_t i = 0; i < n_cmd; ++i) {
-    command_interfaces_[i].set_value(0.0);
-  }
+    "JointVelocityController activated: initialized from measured joint velocities.");
 
   return CallbackReturn::SUCCESS;
 }
