@@ -260,9 +260,14 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 {
   const double dt = period.seconds();
   if (dt <= 0.0) {
-    // Do NOT fake dt; if timing is broken, don't integrate bogus dynamics.
+    const size_t n_cmd =
+        std::min(command_interfaces_.size(), desired_velocities_rt_.size());
+    for (size_t i = 0; i < n_cmd; ++i) {
+      command_interfaces_[i].set_value(last_sent_[i]);  // hold last command
+    }
     return controller_interface::return_type::OK;
   }
+
 
   // 1) Pull latest command OR watchdog-decay (target-side)
   const bool got_new = new_cmd_.exchange(false, std::memory_order_acq_rel);
