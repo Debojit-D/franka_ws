@@ -19,6 +19,7 @@ ROBOT1: # Arbitrary identifier for the first robot (a Mnemonic)
   urdf_file: "fr3/fr3.urdf.xacro" # Relative path to URDF in franka_description/robots
   use_fake_hardware: "false" # Use simulated hardware ("true" or "false")
   use_rviz: "false" # Launch RViz if "true" (single instance for all namespaces)
+  gazebo_effort: "false" # true if you want to use torque control in simulation
 # Uncomment the following lines to add more robots in Namespaces
 # ROBOT2:
 #   arm_id: ""

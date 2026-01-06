@@ -15,13 +15,11 @@ utils_path = os.path.join(package_share, "..", "..", "lib", "franka_bringup", "u
 sys.path.append(os.path.abspath(utils_path))
 from launch_utils import load_yaml  # noqa: E402
 
-
 def _controller_manager_path(namespace: str) -> str:
     # controller_manager service name inside namespace
     if namespace and not namespace.startswith("/"):
         namespace = "/" + namespace
     return f"{namespace}/controller_manager" if namespace else "/controller_manager"
-
 
 def generate_robot_nodes(context):
     config_file = LaunchConfiguration("robot_config_file").perform(context)
@@ -33,45 +31,66 @@ def generate_robot_nodes(context):
 
     for _, cfg in configs.items():
         namespace = str(cfg["namespace"])
+        use_fake_hardware = (LaunchConfiguration("use_fake_hardware").perform(context).lower() in ["true"])
 
-        # 1) Bring up robot + ros2_control_node using franka.launch.py
-        #    IMPORTANT: pass controllers_yaml := controllers_file
-        nodes.append(
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("franka_bringup"), "launch", "franka.launch.py"])
-                ),
-                launch_arguments={
-                    "arm_id": str(cfg["arm_id"]),
-                    "arm_prefix": str(cfg["arm_prefix"]),
-                    "namespace": str(namespace),
-                    "urdf_file": str(cfg["urdf_file"]),
-                    "robot_ip": str(cfg["robot_ip"]),
-                    "load_gripper": str(cfg["load_gripper"]),
-                    "use_fake_hardware": str(cfg["use_fake_hardware"]),
-                    "fake_sensor_commands": str(cfg["fake_sensor_commands"]),
-                    "joint_state_rate": str(cfg["joint_state_rate"]),
-                    "controllers_yaml": str(controllers_file),   # <<< THIS IS THE KEY FIX
-                }.items(),
+        # if use_fake_hardware is true launch the robot and controllers in gazebo simulation (humble, fortress)
+        # set gazebo_effort t= true in franka_iitgn.config.yaml file if you want to use impedance control
+        # for available controllers in gazebo simulation refer to gazebo_controllers.yaml
+        if use_fake_hardware:
+            nodes.append(
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        PathJoinSubstitution([FindPackageShare("franka_iitgn_bringup"), "launch", "franka_gazebo.launch.py"])
+                    ),
+                    launch_arguments={
+                        "arm_id": str(cfg["arm_id"]),
+                        "load_gripper": str(cfg["load_gripper"]),
+                        "gazebo_effort": str(cfg["gazebo_effort"]),
+                        "namespace": str(namespace),
+                        "controller_name": controller_name,
+                    }.items(),
+                )
             )
-        )
 
-        # 2) Spawn the controller you requested (controller_manager now knows its type)
-        nodes.append(
-            Node(
-                package="controller_manager",
-                executable="spawner",
-                namespace=namespace,
-                arguments=[
-                    controller_name,
-                    "--controller-manager",
-                    _controller_manager_path(namespace),
-                    "--controller-manager-timeout",
-                    "30",
-                ],
-                output="screen",
+        else:
+            # 1) Bring up robot + ros2_control_node using franka.launch.py
+            #    IMPORTANT: pass controllers_yaml := controllers_file
+            nodes.append(
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        PathJoinSubstitution([FindPackageShare("franka_bringup"), "launch", "franka.launch.py"])
+                    ),
+                    launch_arguments={
+                        "arm_id": str(cfg["arm_id"]),
+                        "arm_prefix": str(cfg["arm_prefix"]),
+                        "namespace": str(namespace),
+                        "urdf_file": str(cfg["urdf_file"]),
+                        "robot_ip": str(cfg["robot_ip"]),
+                        "load_gripper": str(cfg["load_gripper"]),
+                        "use_fake_hardware": str(cfg["use_fake_hardware"]),
+                        "fake_sensor_commands": str(cfg["fake_sensor_commands"]),
+                        "joint_state_rate": str(cfg["joint_state_rate"]),
+                        "controllers_yaml": str(controllers_file),   # <<< THIS IS THE KEY FIX
+                    }.items(),
+                )
             )
-        )
+
+            # 2) Spawn the controller you requested (controller_manager now knows its type)
+            nodes.append(
+                Node(
+                    package="controller_manager",
+                    executable="spawner",
+                    namespace=namespace,
+                    arguments=[
+                        controller_name,
+                        "--controller-manager",
+                        _controller_manager_path(namespace),
+                        "--controller-manager-timeout",
+                        "30",
+                    ],
+                    output="screen",
+                )
+            )
 
     return nodes
 
@@ -92,6 +111,11 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "controller_name",
                 description="Name of the controller to spawn (required, no default)",
+            ),
+            DeclareLaunchArgument(
+                "use_fake_hardware",
+                default_value="false",
+                description="If true, launch Gazebo instead of real robot",
             ),
             OpaqueFunction(function=generate_robot_nodes),
         ]
