@@ -36,7 +36,7 @@ namespace iitgn_controllers
 // -----------------------
 // Tunables (constants)
 // -----------------------
-static constexpr double EPS_VEL = 1e-3;   // [rad/s] input deadband (callback-side + watchdog target-side)
+static constexpr double EPS_VEL = 1e-4;   // [rad/s] input deadband (callback-side + watchdog target-side)
 static constexpr double V_MAX   = 2.0;    // [rad/s] clamp
 static constexpr double A_MAX   = 4.0;    // [rad/s^2] accel limit
 static constexpr double J_MAX   = 150.0;  // [rad/s^3] jerk limit (typical range 50–200)
