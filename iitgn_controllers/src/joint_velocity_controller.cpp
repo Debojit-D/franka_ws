@@ -140,7 +140,7 @@ JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous
     diag_timer_ = node->create_wall_timer(
       std::chrono::duration<double>(std::max(0.2, diag_period_s_)),
       [this]() {
-        const uint64_t max_dt_ns = max_dt_ns_.load(std::memory_order_relaxed);
+        const uint64_t max_dt_ns = max_dt_ns_.exchange(0, std::memory_order_relaxed);
         const uint64_t spikes    = dt_spike_count_.exchange(0, std::memory_order_relaxed);
         const uint64_t stalls    = stall_count_.exchange(0, std::memory_order_relaxed);
 
@@ -298,7 +298,7 @@ void JointVelocityController::velocity_command_callback(
 //  - Only simple math + interface reads/writes
 // ============================================================================
 controller_interface::return_type
-JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
+JointVelocityController::update(const rclcpp::Time& /*time*/, const rclcpp::Duration& period)
 {
   const double dt = period.seconds();
 
@@ -309,14 +309,13 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
          !max_dt_ns_.compare_exchange_weak(prev_max, dt_ns,
                                            std::memory_order_relaxed,
                                            std::memory_order_relaxed)) {
-    // loop
+    // spin
   }
 
   // Count “meaningful” dt spikes (threshold chosen for visibility, not control)
   if (dt > spike_dt_s_) {
     dt_spike_count_.fetch_add(1, std::memory_order_relaxed);
   }
-
 
   // ---- If dt is invalid, hold last command (do not integrate) ----
   if (dt <= 0.0) {
@@ -326,27 +325,29 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
     return controller_interface::return_type::OK;
   }
 
-  // ---- Stall guard: if loop stalls, don't integrate a huge step ----
-  // A big dt often means your process got preempted / blocked -> jitter burst.
-  // Holding avoids big jumps in integrated velocity and avoids “catch-up” discontinuities.
+  // ---- Stall guard: if loop stalls, DO NOT integrate a huge step ----
+  // Key changes vs your current code:
+  //  - DO NOT reset last_acc_ (avoids accel discontinuity after stall)
+  //  - DO NOT reset time_since_cmd_ (don’t hide a real command gap)
+  //  - Optionally decay the target (fine), but keep state continuity
   if (dt > stall_dt_s_) {
     stall_count_.fetch_add(1, std::memory_order_relaxed);
+
+    // Hold last sent command (no jumps)
     for (size_t i = 0; i < num_joints; ++i) {
       command_interfaces_[i].set_value(last_sent_[i]);
     }
-    last_acc_.fill(0.0);
 
-    // Make the target decay so after a stall we do not chase stale commands.
-    for (auto & v : desired_velocities_rt_) {
+    // Optional: decay target so we don't chase stale commands after a stall
+    for (auto& v : desired_velocities_rt_) {
       v *= DECAY_FACTOR;
-      if (std::abs(v) < EPS_VEL) v = 0.0;
+      // no snapping here; let jerk limiter handle smoothness later
     }
 
-    // Also prevent watchdog from thinking we had a long “no command” gap.
-    time_since_cmd_ = 0.0;
+    // Preserve watchdog timing (do not reset to 0)
+    time_since_cmd_ += dt;
 
     return controller_interface::return_type::OK;
-
   }
 
   // 1) Pull latest command OR watchdog behavior (target-side)
@@ -362,7 +363,6 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 
     if (time_since_cmd_ > COMMAND_TIMEOUT_S) {
       // If no commands arrive, decay target toward zero smoothly.
-      // IMPORTANT: we do NOT force output to zero; jerk limiter will ramp it.
       for (auto& v : desired_velocities_rt_) {
         v *= DECAY_FACTOR;
         if (std::abs(v) < EPS_VEL) {
@@ -390,10 +390,10 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 
     const double a_new = last_acc_[i] + da;
 
-    // Integrate velocity
-    const double v_new = v_prev + a_new * dt;
+    // Integrate velocity + clamp actual output
+    double v_new = v_prev + a_new * dt;
+    v_new = std::clamp(v_new, -V_MAX, V_MAX);
 
-    // No hard deadband at output -> avoids steps at zero crossing
     command_interfaces_[i].set_value(v_new);
 
     last_sent_[i] = v_new;
@@ -402,6 +402,7 @@ JointVelocityController::update(const rclcpp::Time & /*time*/, const rclcpp::Dur
 
   return controller_interface::return_type::OK;
 }
+
 
 }  // namespace iitgn_controllers
 

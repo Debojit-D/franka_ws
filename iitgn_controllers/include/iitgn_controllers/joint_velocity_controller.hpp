@@ -53,9 +53,9 @@ private:
   bool gazebo_{false};
 
   // Diagnostics + stall handling (read from params; never read in update())
-  double stall_dt_s_{0.0025};     // [s] guard threshold for "stall" dt (typical 0.002–0.01)
-  double diag_period_s_{2.0};    // [s] non-RT diagnostics print period
-  double spike_dt_s_{0.002};   // [s] dt spike threshold for diag counter
+  double stall_dt_s_{0.0015};     // [s] guard threshold for "stall" dt (typical 0.002–0.01)
+  double diag_period_s_{1.0};    // [s] non-RT diagnostics print period
+  double spike_dt_s_{0.0012};   // [s] dt spike threshold for diag counter
 
 
   // -----------------------
