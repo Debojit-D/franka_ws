@@ -222,7 +222,7 @@
       # Expected message: std_msgs/Float64MultiArray (size 7) representing joint velocities
 
       # Gains (set k=0 if you want pure damping / compliance-like behavior)
-      k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
+      k_gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
       m_gains: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 

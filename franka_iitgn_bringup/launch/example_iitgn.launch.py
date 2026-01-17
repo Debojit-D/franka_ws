@@ -15,11 +15,26 @@ utils_path = os.path.join(package_share, "..", "..", "lib", "franka_bringup", "u
 sys.path.append(os.path.abspath(utils_path))
 from launch_utils import load_yaml  # noqa: E402
 
+
 def _controller_manager_path(namespace: str) -> str:
     # controller_manager service name inside namespace
     if namespace and not namespace.startswith("/"):
         namespace = "/" + namespace
     return f"{namespace}/controller_manager" if namespace else "/controller_manager"
+
+
+def _ns_norm(ns: str) -> str:
+    ns = (ns or "").strip()
+    if not ns:
+        return ""
+    return ns if ns.startswith("/") else "/" + ns
+
+
+def _ns_join(ns: str, topic: str) -> str:
+    ns = _ns_norm(ns)
+    topic = topic if topic.startswith("/") else "/" + topic
+    return f"{ns}{topic}" if ns else topic
+
 
 def generate_robot_nodes(context):
     config_file = LaunchConfiguration("robot_config_file").perform(context)
@@ -31,7 +46,9 @@ def generate_robot_nodes(context):
 
     for _, cfg in configs.items():
         namespace = str(cfg["namespace"])
-        use_fake_hardware = (LaunchConfiguration("use_fake_hardware").perform(context).lower() in ["true"])
+        use_fake_hardware = (
+            LaunchConfiguration("use_fake_hardware").perform(context).lower() in ["true"]
+        )
 
         # if use_fake_hardware is true launch the robot and controllers in gazebo simulation (humble, fortress)
         # set gazebo_effort t= true in franka_iitgn.config.yaml file if you want to use impedance control
@@ -40,7 +57,13 @@ def generate_robot_nodes(context):
             nodes.append(
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(
-                        PathJoinSubstitution([FindPackageShare("franka_iitgn_bringup"), "launch", "franka_gazebo.launch.py"])
+                        PathJoinSubstitution(
+                            [
+                                FindPackageShare("franka_iitgn_bringup"),
+                                "launch",
+                                "franka_gazebo.launch.py",
+                            ]
+                        )
                     ),
                     launch_arguments={
                         "arm_id": str(cfg["arm_id"]),
@@ -58,7 +81,13 @@ def generate_robot_nodes(context):
             nodes.append(
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(
-                        PathJoinSubstitution([FindPackageShare("franka_bringup"), "launch", "franka.launch.py"])
+                        PathJoinSubstitution(
+                            [
+                                FindPackageShare("franka_bringup"),
+                                "launch",
+                                "franka.launch.py",
+                            ]
+                        )
                     ),
                     launch_arguments={
                         "arm_id": str(cfg["arm_id"]),
@@ -70,7 +99,7 @@ def generate_robot_nodes(context):
                         "use_fake_hardware": str(cfg["use_fake_hardware"]),
                         "fake_sensor_commands": str(cfg["fake_sensor_commands"]),
                         "joint_state_rate": str(cfg["joint_state_rate"]),
-                        "controllers_yaml": str(controllers_file),   # <<< THIS IS THE KEY FIX
+                        "controllers_yaml": str(controllers_file),  # <<< THIS IS THE KEY FIX
                     }.items(),
                 )
             )
@@ -92,6 +121,28 @@ def generate_robot_nodes(context):
                 )
             )
 
+        # 3) KDL FK broadcaster (EE + tool pose) for this namespace
+        nodes.append(
+            Node(
+                package="franka_kdl_broadcaster",
+                executable="franka_kdl_fk_node",
+                name="franka_kdl_fk_node",
+                namespace=namespace,
+                output="screen",
+                parameters=[
+                    {
+                        "base_link": str(cfg.get("base_link", "fr3_link0")),
+                        "tip_link": str(cfg.get("tip_link", "fr3_link8")),
+                        "tool_tip_link": str(cfg.get("tool_tip_link", "fr_hand_tcp")),
+                        "joint_states_topic": _ns_join(namespace, "franka/joint_states"),
+                        "robot_description_topic": _ns_join(namespace, "robot_description"),
+                        "pose_topic": _ns_join(namespace, "end_effector_pose"),
+                        "tool_pose_topic": _ns_join(namespace, "tool_end_effector_pose"),
+                    }
+                ],
+            )
+        )
+
     return nodes
 
 
@@ -100,12 +151,24 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 "robot_config_file",
-                default_value=PathJoinSubstitution([FindPackageShare("franka_iitgn_bringup"), "config", "franka_iitgn.config.yaml"]),
+                default_value=PathJoinSubstitution(
+                    [
+                        FindPackageShare("franka_iitgn_bringup"),
+                        "config",
+                        "franka_iitgn.config.yaml",
+                    ]
+                ),
                 description="Path to the robot configuration file to load",
             ),
             DeclareLaunchArgument(
                 "controllers_file",
-                default_value=PathJoinSubstitution([FindPackageShare("franka_iitgn_bringup"), "config", "controllers.yaml"]),
+                default_value=PathJoinSubstitution(
+                    [
+                        FindPackageShare("franka_iitgn_bringup"),
+                        "config",
+                        "controllers.yaml",
+                    ]
+                ),
                 description="Path to controllers.yaml (IITGN controllers config)",
             ),
             DeclareLaunchArgument(

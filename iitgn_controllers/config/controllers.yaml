@@ -174,7 +174,7 @@
   joint_impedance_example_controller:
     ros__parameters:
       arm_id: "fr3"
-      k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
+      k_gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
 
 /**:
@@ -210,7 +210,7 @@
     ros__parameters:
       arm_id: "fr3"
       command_topic: "/impedance_command"
-      k_gains: [24.0, 24.0, 24.0, 24.0, 10.0, 6.0, 2.0]
+      k_gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       d_gains: [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 0.5]
       m_gains: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
       impedance_mode: "compliance_motion"   # "cartesian", "joint", "joint_velocity"
