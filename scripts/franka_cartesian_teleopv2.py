@@ -83,8 +83,12 @@ class CartesianTeleopDLS(Node):
         # Pygame keyboard options
         self.declare_parameter("keyboard_hz", 200.0)
         self.declare_parameter("pygame_window_w", 360)
-        self.declare_parameter("pygame_window_h", 140)
+        self.declare_parameter("pygame_window_h", 160)
         self.declare_parameter("pygame_grab_input", True)  # helps keep keys from going to terminal
+
+        # NEW: exit behavior
+        self.declare_parameter("exit_key", "x")  # press-and-hold key to exit cleanly
+        self.declare_parameter("exit_on_window_close", True)
 
         # ------------------------------------------------------------
         # Read params
@@ -115,6 +119,11 @@ class CartesianTeleopDLS(Node):
         self.pygame_h = int(self.get_parameter("pygame_window_h").value)
         self.pygame_grab_input = bool(self.get_parameter("pygame_grab_input").value)
 
+        self.exit_key_char = str(self.get_parameter("exit_key").value).strip().lower()[:1]
+        if not self.exit_key_char.isprintable() or self.exit_key_char == "":
+            self.exit_key_char = "x"
+        self.exit_on_window_close = bool(self.get_parameter("exit_on_window_close").value)
+
         # Key mapping
         self.key_mapping = make_key_mapping(self.v_lin, self.v_ang)
 
@@ -133,6 +142,12 @@ class CartesianTeleopDLS(Node):
             pygame.K_y: "y",
             pygame.K_h: "h",
         }
+
+        # NEW: exit key mapping (supports a..z, 0..9; falls back to x)
+        self._exit_pg_key = self._pygame_key_from_char(self.exit_key_char)
+        if self._exit_pg_key is None:
+            self.exit_key_char = "x"
+            self._exit_pg_key = pygame.K_x
 
         # ------------------------------------------------------------
         # State
@@ -155,6 +170,9 @@ class CartesianTeleopDLS(Node):
         # Logging throttle
         self._last_status_time = 0.0
         self._control_active_logged = False
+
+        # Exit request (thread-safe)
+        self._exit_requested = False
 
         # ------------------------------------------------------------
         # ROS interfaces
@@ -194,8 +212,44 @@ class CartesianTeleopDLS(Node):
             "  t/g : +pitch / -pitch\n"
             "  y/h : +yaw / -yaw\n"
             "  ESC : stop motion (clears keys)\n"
+            f"  {self.exit_key_char.upper()}   : EXIT (clean shutdown)\n"
             "\nIMPORTANT: click the pygame window once so it has focus.\n"
         )
+
+    # ---------------- Utilities ----------------
+
+    @staticmethod
+    def _pygame_key_from_char(ch: str) -> int | None:
+        """
+        Map a single character like 'x' to pygame.K_x.
+        Supports a-z, 0-9. Returns None if unsupported.
+        """
+        if not ch:
+            return None
+        c = ch.lower()[0]
+        if "a" <= c <= "z":
+            return getattr(pygame, f"K_{c}", None)
+        if "0" <= c <= "9":
+            return getattr(pygame, f"K_{c}", None)
+        return None
+
+    def request_exit(self, reason: str = ""):
+        # idempotent
+        if self._exit_requested:
+            return
+        self._exit_requested = True
+        if reason:
+            self.get_logger().warn(f"Exit requested: {reason}")
+        else:
+            self.get_logger().warn("Exit requested.")
+        # Stop motion immediately
+        self._clear_keys()
+        try:
+            self._publish_joint_vel(np.zeros(len(self.command_joint_names), dtype=float))
+        except Exception:
+            pass
+        # Stop keyboard loop
+        self._kb_running = False
 
     # ---------------- URDF -> KDL ----------------
 
@@ -295,6 +349,7 @@ class CartesianTeleopDLS(Node):
           - Uses pygame.key.get_pressed() (no unicode dependence)
           - Clears on focus loss
           - Optional input grab to prevent terminal getting the keys
+          - NEW: Exit key (default 'x') triggers clean shutdown
         """
         try:
             pygame.init()
@@ -302,7 +357,7 @@ class CartesianTeleopDLS(Node):
             pygame.display.set_caption("Teleop Keys (CLICK HERE)")
             clock = pygame.time.Clock()
 
-            # Grab input so keystrokes don't go to your terminal (often fixes your symptom)
+            # Grab input so keystrokes don't go to your terminal
             try:
                 pygame.event.set_grab(self.pygame_grab_input)
             except Exception:
@@ -314,26 +369,30 @@ class CartesianTeleopDLS(Node):
                 "CLICK THIS WINDOW (focus required).",
                 "Hold keys -> continuous motion.",
                 "ESC clears keys / stops motion.",
-                "Close window stops keyboard thread.",
+                f"{self.exit_key_char.upper()} exits (clean shutdown).",
+                "Close window exits (if enabled).",
             ]
 
             self.get_logger().info(
                 "Pygame teleop running. If you see 'wwww' in terminal, the window is NOT focused."
             )
 
-            while rclpy.ok() and self._kb_running:
+            while rclpy.ok() and self._kb_running and (not self._exit_requested):
                 # Pump events (required for key states to update)
                 pygame.event.pump()
 
                 # Handle quit
                 for event in pygame.event.get([pygame.QUIT]):
                     if event.type == pygame.QUIT:
-                        self.get_logger().warn("Pygame window closed -> stopping keyboard thread.")
-                        self._kb_running = False
-                        self._clear_keys()
+                        if self.exit_on_window_close:
+                            self.request_exit("Pygame window closed.")
+                        else:
+                            self.get_logger().warn("Pygame window closed -> stopping keyboard thread.")
+                            self._kb_running = False
+                            self._clear_keys()
                         break
 
-                if not self._kb_running:
+                if (not self._kb_running) or self._exit_requested:
                     break
 
                 # If window not focused, clear motion
@@ -342,8 +401,11 @@ class CartesianTeleopDLS(Node):
                 else:
                     keys = pygame.key.get_pressed()
 
+                    # NEW: Exit key
+                    if self._exit_pg_key is not None and keys[self._exit_pg_key]:
+                        self.request_exit(f"Exit key '{self.exit_key_char}' pressed.")
                     # ESC: clear
-                    if keys[pygame.K_ESCAPE]:
+                    elif keys[pygame.K_ESCAPE]:
                         self._clear_keys()
                     else:
                         held = set()
@@ -441,6 +503,20 @@ class CartesianTeleopDLS(Node):
     # ---------------- Control loop ----------------
 
     def _control_loop(self):
+        # NEW: allow keyboard thread to trigger clean shutdown
+        if self._exit_requested:
+            self.get_logger().warn("Shutting down (exit requested).")
+            try:
+                self._publish_joint_vel(np.zeros(len(self.command_joint_names), dtype=float))
+            except Exception:
+                pass
+            # Stop spinning this node
+            try:
+                rclpy.shutdown()
+            except Exception:
+                pass
+            return
+
         if not self.kdl_ready:
             return
         if (self.current_js is None) or (self._js_name_to_idx is None):
@@ -521,7 +597,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        node.destroy_node()
+        try:
+            node.destroy_node()
+        except Exception:
+            pass
         if rclpy.ok():
             rclpy.shutdown()
 
