@@ -16,6 +16,7 @@
 //  - This implementation avoids anything in update() that can block (logging, time, params).
 
 #include "iitgn_controllers/joint_velocity_controller.hpp"
+#include "iitgn_controllers/default_robot_behavior_utils.hpp"
 
 #include <pluginlib/class_list_macros.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
@@ -126,6 +127,37 @@ JointVelocityController::on_configure(const rclcpp_lifecycle::State & /*previous
     
     if (!node->get_parameter("spike_dt_s", spike_dt_s_)) {
       // keep the default from the header
+    }
+
+    if (!gazebo_) {
+      auto client = node->create_client<franka_msgs::srv::SetFullCollisionBehavior>(
+        "service_server/set_full_collision_behavior");
+
+      if (!client->wait_for_service(std::chrono::seconds(1))) {
+        RCLCPP_FATAL(node->get_logger(),
+                     "Collision behavior service not available.");
+        return CallbackReturn::ERROR;
+      }
+
+      auto request =
+        iitgn_controllers::DefaultRobotBehavior::getDefaultCollisionBehaviorRequest();
+      auto future_result = client->async_send_request(request);
+
+      if (future_result.wait_for(std::chrono::milliseconds(1000)) !=
+          std::future_status::ready) {
+        RCLCPP_FATAL(node->get_logger(),
+                     "Timed out while setting default collision behavior.");
+        return CallbackReturn::ERROR;
+      }
+
+      auto response = future_result.get();
+      if (!response) {
+        RCLCPP_FATAL(node->get_logger(),
+                     "Failed to set default collision behavior.");
+        return CallbackReturn::ERROR;
+      }
+
+      RCLCPP_INFO(node->get_logger(), "Default collision behavior set.");
     }
 
     // Subscriber (non-RT thread)
