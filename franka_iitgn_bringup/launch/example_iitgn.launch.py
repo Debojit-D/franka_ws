@@ -13,7 +13,7 @@ from launch_ros.substitutions import FindPackageShare
 package_share = get_package_share_directory("franka_bringup")
 utils_path = os.path.join(package_share, "..", "..", "lib", "franka_bringup", "utils")
 sys.path.append(os.path.abspath(utils_path))
-from launch_utils import load_yaml  # noqa: E402
+from franka_bringup.launch_utils import load_yaml  # noqa: E402
 
 
 def _controller_manager_path(namespace: str) -> str:
@@ -91,6 +91,7 @@ def generate_robot_nodes(context):
                     ),
                     launch_arguments={
                         "arm_id": str(cfg["arm_id"]),
+                        "robot_type": str(cfg["robot_type"]),
                         "arm_prefix": str(cfg["arm_prefix"]),
                         "namespace": str(namespace),
                         "urdf_file": str(cfg["urdf_file"]),

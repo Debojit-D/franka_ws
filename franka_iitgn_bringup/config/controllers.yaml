@@ -86,6 +86,9 @@
       move_to_start_controller:
         type: iitgn_controllers/MoveToStartController
 
+      spring_controller:
+        type: iitgn_controllers/SpringController
+
 
 # ============================================================
 # Common per-controller parameters
@@ -255,6 +258,7 @@
       epsilon_inner: 0.03
       epsilon_outer: 0.03
 
+
 /**:
   move_to_start_controller:
     ros__parameters:
@@ -280,3 +284,50 @@
       motion_frequency: 0.2
 
       command_topic: "/joint_position_command"
+
+
+# ============================================================
+# Spring controller (Cartesian Impedance)
+# ============================================================
+
+/**:
+  spring_controller:
+    ros__parameters:
+      arm_id: "fr3"
+      # arm_id must match the robot name in robot_description
+
+      # Controller mode: position_impedance | trajectory_impedance | compliant_motion
+      impedance_mode: "position_impedance"
+
+      # Cartesian stiffness [tx, ty, tz, rx, ry, rz]
+      # Translation: N/m   |   Rotation: Nm/rad
+      cartesian_stiffness: [250.0, 250.0, 250.0, 20.0, 20.0, 20.0]
+
+      # Cartesian damping [tx, ty, tz, rx, ry, rz]
+      # Critically damped: D = 2*sqrt(K)
+      # Translation: 2*sqrt(200) = 28.28  |  Rotation: 2*sqrt(20) = 8.94
+      cartesian_damping: [28.28, 28.28, 28.28, 15, 15, 15]
+
+      # Nullspace stiffness [Nm/rad]
+      nullspace_stiffness: 0.0
+
+      # Desired nullspace joint configuration [rad] — FR3 standard ready pose
+      q_d_nullspace: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+
+      # First-order filter gain on desired pose (0.0 = frozen, 1.0 = instant)
+      filter_gain: 0.005
+
+      # Joint velocity low-pass filter (matches impedance_controller convention)
+      velocity_filter_alpha: 0.1
+
+      # Compliance factor used in compliant_motion mode (0.0 - 2.0)
+      compliance_factor: 0.5
+
+      # Duration [s] for smooth min-jerk trajectory moves
+      trajectory_duration: 5.0
+
+      # Base topic for Cartesian pose / joint / config commands
+      command_topic: "/spring_command"
+
+      # Float64MultiArray joint velocity topic — same as joint_velocity_controller
+      cmd_topic: "/NS_1/joint_velocity_controller/commands"

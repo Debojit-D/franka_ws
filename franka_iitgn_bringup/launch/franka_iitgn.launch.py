@@ -158,6 +158,14 @@ def generate_robot_nodes(context):
             condition=UnlessCondition(LaunchConfiguration('use_fake_hardware')),
             output='screen',
         ),
+        Node(
+            package='controller_manager',
+            executable='spawner',
+            namespace=namespace,
+            arguments=['spring_controller', '--inactive'],
+            output='screen',
+            condition=UnlessCondition(LaunchConfiguration('use_fake_hardware')),
+        ),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource([PathJoinSubstitution(
                 [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
