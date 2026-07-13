@@ -399,10 +399,134 @@ public:
 
             break;
 
+        case APPROACHING_SURFACE:
+            f_d_.setZero();                     //No desired force before contact
+            approach_elapsed_ += dt;
+            if (force_says_contact) {
+                contact_debounce_elapsed_ += dt;
+                if (contact_debounce_elapsed_ >= debounce_t) {
+                phase_ = IN_CONTACT;
+                force_error_integral_.setZero();   // fresh integral state entering contact
+                }
+            } else {
+                contact_debounce_elapsed_ = 0.0;
+            }
+            if (approach_elapsed_ > timeout_t) {
+                RCLCPP_WARN(get_node()->get_logger(),
+                            "HybridForceMotionController: approach timed out after %.2f s, aborting to FREE_MOTION.",
+                            approach_elapsed_);
+                phase_ = FREE_MOTION;
+                approach_elapsed_ = 0.0;
+            }
+            break;
+
+        case IN_CONTACT:
+            if (force_says_release) {
+                release_debounce_elapsed_ += dt;
+                if (release_debounce_elapsed_ >= release_t) {
+                phase_ = APPROACHING_SURFACE;
+                release_debounce_elapsed_ = 0.0;
+                }
+            } else {
+                release_debounce_elapsed_ = 0.0;
+            }
+            break;
+
     }
 
+// Selection matrix is not formed as shown in khatib paper rather the free and constrained axes are defined
+ }
+  Matrix6d HybridForceMotionController::computeOmega() const
+    {
+    Matrix6d Omega = Matrix6d::Identity();
+    if (phase_ == APPROACHING_SURFACE || phase_ == IN_CONTACT) {
+        for (int i = 0; i < 6; ++i) if (constrained_axes_[i]) Omega(i,i) = 0.0;             // constrained_axes - a boolean array, if motion is constrained in z if condition is true 
+    }
+    return Omega;
+    }
+ // ============================================================================
+// computeOrientationError()
+// Rodrigues cross-product orientation error delta_phi (Section IV/V
+// derivation): 0.5*(n x n_d + s x s_d + a x a_d) using rotation matrix
+// columns. Never uses phi - phi_d directly (not a valid vector subtraction
+// for orientation).
+// ============================================================================
+ Vector6d HybridForceMotionController::computeOrientationError() const
+ {
+   auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
+   Eigen::Quaterniond q_d = R_d_;
+   if (ori.coeffs().dot(q_d.coeffs()) < 0.0) q_d.coeffs() = -q_d.coeffs();
+   Eigen::Matrix3d R = ori.toRotationMatrix();
+   Eigen::Matrix3d Rd = q_d.toRotationMatrix();
+   Vector6d err = Vector6d::Zero();
+   err.tail<3>() = 0.5 * (R.col(0).cross(Rd.col(0)) + R.col(1).cross(Rd.col(1)) + R.col(2).cross(Rd.col(2)));
+   return err;
  }
 
+ // computeFmStar()
+ // Eq (31): F_m* = I_m0*ddx_d - kp*(x-x_d) - kv*(xdot-xdot_d). Translational
+ Vector6d HybridForceMotionController::computeFmStar(const Jacobian6x7& J0) const
+    {
+    auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
+    Vector6d cart_vel = J0 * dq_filtered_;
+    Eigen::Vector3d dp = cart_vel.head<3>();
+    Eigen::Vector3d omega_meas = cart_vel.tail<3>();
 
+    Matrix6d kp, kv;
+    { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); kp = k_p_motion_; kv = k_v_motion_; }
+
+    Vector6d Fm = Vector6d::Zero();
+    Fm.head<3>() = -kv.block<3,3>(0,0) * (dp - dp_d_) - kp.block<3,3>(0,0) * (pos - p_d_) + ddp_d_;
+
+    // tau_m_star = w_dot + kp_tau*del_phi - kv_tau*(w - w_d)
+    Vector6d err = computeOrientationError();
+    Fm.tail<3>() = -kv.block<3,3>(3,3) * (omega_meas - omega_d_) - kp.block<3,3>(3,3) * err.tail<3>() + domega_d_;
+    return Fm;
+    }
+// cartesian velocity damping during approach phase using Fs_star
+ Vector6d HybridForceMotionController::computeFsStar(const Jacobian6x7& J0) const
+    {
+    Vector6d cart_vel = J0 * dq_filtered_;
+    Matrix6d kvf;
+    { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); kvf = k_v_force_; }
+    return -kvf * cart_vel;
+    }
+// PI force-error control using Fa_star
+ Vector6d HybridForceMotionController::computeFaStar(double dt)
+    {
+    Vector6d wrench;
+    { std::lock_guard<std::mutex> lock(wrench_mutex_); wrench = wrench_filtered_; }
+    Vector6d f_d = f_d_;
+
+    Vector6d error = f_d - wrench;
+    double max_err;
+    { std::lock_guard<std::mutex> lock(params_mutex_); max_err = max_force_error_; }
+    error = error.cwiseMax(-max_err).cwiseMin(max_err);
+
+    Matrix6d kfp, kfi;
+    { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
+
+    const Vector6d trial_output = kfp * error + kfi * force_error_integral_;
+    const bool likely_saturated = trial_output.cwiseAbs().maxCoeff() > max_torques[num_joints - 1] * 2.0;
+    if (!likely_saturated) {
+        force_error_integral_ += error * dt;
+        force_error_integral_ = force_error_integral_.cwiseMax(-10.0).cwiseMin(10.0);
+    }
+
+    return kfp * error + kfi * force_error_integral_;
+
+ // ============================================================================
+// computeTauS()
+// Eq (64): Gamma_s = -k_vq*A(q)*qdot — A-weighted raw joint damping, the
+// free 7th-DOF budget (Franka redundancy). Must be A-weighted, not
+// naively weighted, or the Eq (65-66) cancellation with F_rs fails.
+// ============================================================================
+ Vector7d HybridForceMotionController::computeTauS(const Matrix7d& A) const
+    {
+    double k_vq;
+    { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); k_vq = k_vq_; }
+    return -k_vq * A * dq_filtered_;
+    }
+    }
 }  // namespace my_namespace
 #endif  // MY_CUSTOM_CONTROLLER_HPP_
