@@ -96,7 +96,7 @@ public:
 
   // auto_declare<T>(name, default_value): parameter called "name" of type "T" and its default value if not set
 
-  controller_interface::CallbackReturn on_init()
+  controller_interface::CallbackReturn on_init() override;
 {
     try{
         auto_declare<std::string>("arm_id", "fr3");
@@ -136,7 +136,7 @@ public:
 }
 
                                         //// ON_CONFIGURE ////
-  controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State&)
+  controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State&) override;
   {
     try{
         auto node = get_node();
@@ -195,6 +195,13 @@ public:
         max_torque_error_ =
             Eigen::Vector3d(torque_err[0], torque_err[1], torque_err[2]);
 
+        max_force_I_error_ =
+            Eigen::Vector3d(force_I_error[0], force_I_error[1], force_I_error[2]);
+
+        max_torque_I_error_ =
+            Eigen::Vector3d(torque_I_error[0], torque_I_error[1], torque_I_error[2]);
+
+
         if (lambda_ < 0.0 || contact_threshold_ < 0.0 || k_delta_tau_max_ <= 0.0 || k_vq_ < 0.0) {
         RCLCPP_FATAL(logger, "Invalid scalar parameter (negative damping/threshold, or non-positive delta_tau_max) — refusing to configure.");
         return controller_interface::CallbackReturn::FAILURE;
@@ -247,7 +254,7 @@ public:
   }
 
                                     //// ON_ACTIVATE ////
-  controller_interface::CallbackReturn on_activate(const rclcpp_lifecycle::State&) 
+  controller_interface::CallbackReturn on_activate(const rclcpp_lifecycle::State&) override
   {
     auto logger = get_node()->get_logger();
 
@@ -285,7 +292,7 @@ public:
     dq_filtered_.setZero();          // joint velocity EWMA filter state
 
     // --- Force control ---
-    force_error_integral_.setZero(); // PI integral state (computeFaStar()) — must not carry over between activations
+    error_integral_.setZero(); // PI integral state (computeFaStar()) — must not carry over between activations
 
     // --- Contact-phase state machine (two-state: APPROACHING_SURFACE / IN_CONTACT) ---
     phase_ = FREE_MOTION;
@@ -299,20 +306,20 @@ public:
     wrench_filtered_.setZero();
     wrench_received_once_ = false;   // next force read snaps the filter instead of ramping from zero
 
-    return CallbackReturn::SUCCESS;
+    return controller_interface::CallbackReturn::SUCCESS;
 
   }
                                     //// ON_DEACTIVATE ////
 
-  controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state)
+  controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override
   {
   franka_cartesian_pose_->release_interfaces();
   franka_robot_model_->release_interfaces();
   franka_robot_state_->release_interfaces();
-  return CallbackReturn::SUCCESS;
+  return controller_interface::CallbackReturn::SUCCESS;
   }
 
-  void HybridForceMotionController::updateExternalWrench()
+  void updateExternalWrench()
 {
   const franka::RobotState state = franka_robot_state_->getRobotState();
 
@@ -342,12 +349,12 @@ public:
   // ---------------------------------------------------------
   // 3. The Real-Time Loop
   // ---------------------------------------------------------
-  controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period)
+  controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period) override
   {
     const double dt = std::max(period.seconds(), 10e-6);
 
     // Kinematic updates
-    UpdateJointStates();
+    updateJointStates();
 
     double alpha;
     { std::lock_guard<std::mutex> lock(params_mutex_); alpha = velocity_filter_alpha_; }
@@ -424,7 +431,7 @@ public:
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(wrench_mutex_)); f = wrench_filtered_.head<3>(); }
     return surface_normal_.dot(f);
     }
-  double HybridForceMotionController::computeNormalVelocity() const
+  double computeNormalVelocity() const
     {
     Vector6d cart_vel = J0_ * dq_filtered_;
     return surface_normal_.dot(cart_vel.head<3>());
@@ -462,7 +469,7 @@ public:
                 contact_debounce_elapsed_ += dt;
                 if (contact_debounce_elapsed_ >= debounce_t) {
                 phase_ = IN_CONTACT;
-                force_error_integral_.setZero();   // fresh integral state entering contact
+                error_integral_.setZero();   // fresh integral state entering contact
                 }
             } else {
                 contact_debounce_elapsed_ = 0.0;
@@ -563,7 +570,7 @@ public:
     { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
 
         error_integral_ += error * dt;
-        error_integral.tail<3>() = error_integral.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
+        error_integral.head<3>() = error_integral.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
         error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_torque_I_error_).cwiseMin(max_torque_I_error_);
     
 
