@@ -1,21 +1,59 @@
 #ifndef MY_CUSTOM_CONTROLLER_HPP_
 #define MY_CUSTOM_CONTROLLER_HPP_
 
-#include "controller_interface/controller_interface.hpp"
-#include "rclcpp_lifecycle/state.hpp"
-#include "rclcpp/rclcpp.hpp"
+#include <iitgn_controllers/impedance_controller.hpp>
+#include <iitgn_controllers/robot_utils.hpp>
+
+#include <pluginlib/class_list_macros.hpp>
+
+#include <rclcpp/rclcpp.hpp>
+
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <exception>
+#include <string>
+#include <vector>
 
 namespace my_namespace {
 
-class MyCustomController : public controller_interface::ControllerInterface {
+bool fillDiag6(const std::vector<double>& vec, Eigen::Matrix<double, 6, 6>& mat, const std::string& name, rclcpp::Logger logger)
+{
+    if (vec.size() != 6) {
+        RCLCPP_FATAL(logger, "Parameter '%s' must have exactly 6 elements.", name.c_str());
+        return false;
+    }
+    mat = Eigen::Matrix<double, 6, 6>::Zero();
+    for (size_t i = 0; i < 6; ++i) {
+        mat(i, i) = vec[i];
+    }
+    return true;
+}
+
+bool diagNonNegative(const Eigen::Matrix<double, 6, 6>& mat)
+{
+    for (int i = 0; i < 6; ++i) {
+        if (mat(i, i) < 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+class HybridForceMotionController : public controller_interface::ControllerInterface {
 public:
-  MyCustomController() = default;
+  HybridForceMotionController() = default;
 
   // ---------------------------------------------------------
   // 1. Interface Configurations (Hardware connections)
   // ---------------------------------------------------------
 
-  controller_interface::InterfaceConfiguration HybridForceMotionController::command_interface_configuration() const
+  controller_interface::InterfaceConfiguration command_interface_configuration() const
   {
     controller_interface::InterfaceConfiguration config;
     config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -24,7 +62,7 @@ public:
   }
   return config;
   }
-  controller_interface::InterfaceConfiguration HybridForceMotionController::state_interface_configuration() const
+  controller_interface::InterfaceConfiguration state_interface_configuration() const
   {
     controller_interface::InterfaceConfiguration config;
     config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -58,7 +96,7 @@ public:
 
   // auto_declare<T>(name, default_value): parameter called "name" of type "T" and its default value if not set
 
-  controller_interface::CallbackReturn HybridForceMotionController::on_init()
+  controller_interface::CallbackReturn on_init()
 {
     try{
         auto_declare<std::string>("arm_id", "fr3");
@@ -70,7 +108,7 @@ public:
         auto_declare<std::vector<double>>("k_fp", {});                              // Gains for PI force control law to compute Fa_star
         auto_declare<std::vector<double>>("k_fi", {});
 
-        auto_declare<double>("lamda", 5.0)                                          // Damping term for singularities
+        auto_declare<double>("lambda", 5.0);                                          // Damping term for singularities
 
         auto_declare<double>("contact_threshold", 0.5);                             // -> contact_threshold_, |f_n| (N) above which contact is declared
         auto_declare<double>("contact_release_ratio", 0.3);                         // -> contact_release_ratio_, fraction of contact_threshold_ below which release is declared
@@ -80,12 +118,12 @@ public:
 
         auto_declare<double>("delta_tau_max", 1.0);                                 //Max torque change value per cycle
         auto_declare<double>("velocity_filter_alpha", 0.1);                         // EWMA velocity filtering
-        auto_declare<double>("wrench_filter_alpha", 0.2)                            // EWMA wrench filtering
+        auto_declare<double>("wrench_filter_alpha", 0.2);                            // EWMA wrench filtering
         auto_declare<double>("k_vq", 0.2);                                          // Null space velocity damping gain, used to compute Frs_star
         auto_declare<std::vector<double>>("max_force_error", {30.0,30.0,30.0});                              // -> max_force_error_ (N), clamp on instantaneous force error before it hits the integral term, used in computeFaStar()
-        auto_declare<std::vector<double>>("max_torque_error", {5,5,5})
-        auto_declare<std::vector<double>>("max_force_I_error", {50,50,50})
-        auto_declare<std::vector<double>>("max_torque_I_error", {5,5,5})
+        auto_declare<std::vector<double>>("max_torque_error", {5,5,5});
+        auto_declare<std::vector<double>>("max_force_I_error", {50,50,50});
+        auto_declare<std::vector<double>>("max_torque_I_error", {5,5,5});
 
         auto_declare<std::vector<double>>("surface_normal", {0.0, 0.0, 1.0});       // unit normal vector
         auto_declare<std::vector<double>>("workspace_min", {-0.75, -0.75, 0.02});  // -> workspace_min_, lower bound box corner, used in clampToWorkspace()  --- Is this really needed?
@@ -98,11 +136,11 @@ public:
 }
 
                                         //// ON_CONFIGURE ////
-  controller_interface::CallbackReturn HybridForceMotionController::on_configure(const rclcpp_lifecycle::State&)
+  controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State&)
   {
     try{
-        auto_node = get_node();
-        auto_logger = node->get_logger();
+        auto node = get_node();
+        auto logger = node->get_logger();
 
         arm_id_        = node->get_parameter("arm_id").as_string();
         command_topic_ = node->get_parameter("command_topic").as_string();
@@ -209,7 +247,7 @@ public:
   }
 
                                     //// ON_ACTIVATE ////
-  controller_interface::CallbackReturn HybridForceMotionController::on_activate(const rclcpp_lifecycle::State&) 
+  controller_interface::CallbackReturn on_activate(const rclcpp_lifecycle::State&) 
   {
     auto logger = get_node()->get_logger();
 
@@ -223,19 +261,19 @@ public:
         RCLCPP_ERROR(logger,
                     "HybridForceMotionController: failed to bind FrankaCartesianPoseInterface "
                     "state interfaces. Refusing to activate.");
-        return CallbackReturn::ERROR;
+        return controller_interface::CallbackReturn::ERROR;
     }
     if (!model_ok) {
         RCLCPP_ERROR(logger,
                     "HybridForceMotionController: failed to bind FrankaRobotModel "
                     "state interfaces (J0/A/b/g). Refusing to activate.");
-        return CallbackReturn::ERROR;
+        return controller_interface::CallbackReturn::ERROR;
     }
     if (!state_ok) {
         RCLCPP_ERROR(logger,
                     "HybridForceMotionController: failed to bind FrankaRobotState state "
                     "interfaces — O_F_ext_hat_K unavailable.");
-        return CallbackReturn::ERROR;
+        return controller_interface::CallbackReturn::ERROR;
     }
 
     // --- Torque command state ---
@@ -266,7 +304,7 @@ public:
   }
                                     //// ON_DEACTIVATE ////
 
-  controller_interface::CallbackReturn HybridForceMotionController::on_deactivate(const rclcpp_lifecycle::State& previous_state)
+  controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state)
   {
   franka_cartesian_pose_->release_interfaces();
   franka_robot_model_->release_interfaces();
@@ -304,7 +342,7 @@ public:
   // ---------------------------------------------------------
   // 3. The Real-Time Loop
   // ---------------------------------------------------------
-  controller_interface::return_type HybridForceMotionController::update(const rclcpp::Time& time, const rclcpp::Duration& period)
+  controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period)
   {
     const double dt = std::max(period.seconds(), 10e-6);
 
@@ -332,7 +370,7 @@ public:
     // phase and subspace
     updateContactPhase(dt);
     Omega_ = computeOmega();
-    Omega_bar = Matrix6d::Identiy() - Omega_;
+    Omega_bar_ = Matrix6d::Identity() - Omega_;
 
     // Compute Torque
     Vector7d tau_d = calculateHybridTorques(dt);
@@ -343,8 +381,8 @@ public:
         tau_d = tau_last_safe_;
     }
 
-    tau_d = saturateTorqueRate(tau_d,tau_J_d, k_delta_tau_max)
-    tau_J_d = tau_d;
+    tau_d = saturateTorqueRate(tau_d,tau_J_d_, k_delta_tau_max_);
+    tau_J_d_ = tau_d;
 
     // command dispatch
 
@@ -358,7 +396,7 @@ public:
 
   }
 
-  void HybridForceMotionController::updateJointStates()
+  void updateJointStates()
     {
     constexpr int kPoseOffset = 16, kVelOffset = 23;
     for (int i = 0; i < num_joints; ++i) {
@@ -366,21 +404,21 @@ public:
         dq_(i) = state_interfaces_.at(kVelOffset + i).get_value();
     }
     }
-  void HybridForceMotionController::applyVelocityFilter(double alpha)
+  void applyVelocityFilter(double alpha)
     {
     alpha = std::clamp(alpha, 0.0, 1.0);
     dq_filtered_ = (1.0 - alpha) * dq_filtered_ + alpha * dq_;
     }
 
 // Fetches basic jacobian once per cycle and caches
-  void HybridForceMotionController::updateKinematicsCache()
+  void updateKinematicsCache()
     {
     std::array<double, 42> J0_arr = franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
     J0_ = Eigen::Map<Jacobian6x7>(J0_arr.data());
     }
 
   // computes the normal force : f_n = n^T * F
-  double HybridForceMotionController::computeNormalForce() const
+  double computeNormalForce() const
     {
     Eigen::Vector3d f;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(wrench_mutex_)); f = wrench_filtered_.head<3>(); }
@@ -393,7 +431,7 @@ public:
     }
 
 //  Contact detection and updating the contact phase
- void HybridForceMotionController::updateContactPhase(double dt)
+ void updateContactPhase(double dt)
  {
     double threshold, release_ratio, debounce_t, release_t, timeout_t;
     {
@@ -412,7 +450,7 @@ public:
 
     switch (phase_) {
         case FREE_MOTION:
-            approach_elapsed = 0.0;
+            approach_elapsed_ = 0.0;
             contact_debounce_elapsed_ = 0.0;
 
             break;
@@ -454,7 +492,7 @@ public:
 
 // Selection matrix is not formed as shown in khatib paper rather the free and constrained axes are defined
  }
-  Matrix6d HybridForceMotionController::computeOmega() const
+  Matrix6d computeOmega() const
     {
     Matrix6d Omega = Matrix6d::Identity();
     if (phase_ == APPROACHING_SURFACE || phase_ == IN_CONTACT) {
@@ -469,7 +507,7 @@ public:
 // columns. Never uses phi - phi_d directly (not a valid vector subtraction
 // for orientation).
 // ============================================================================
- Vector6d HybridForceMotionController::computeOrientationError() const
+ Vector6d computeOrientationError() const
  {
    auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
    Eigen::Quaterniond q_d = R_d_;
@@ -483,7 +521,7 @@ public:
 
  // computeFmStar()
  // Eq (31): F_m* = I_m0*ddx_d - kp*(x-x_d) - kv*(xdot-xdot_d). Translational
- Vector6d HybridForceMotionController::computeFmStar(const Jacobian6x7& J0) const
+ Vector6d computeFmStar(const Jacobian6x7& J0) const
     {
     auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
     Vector6d cart_vel = J0 * dq_filtered_;
@@ -502,7 +540,7 @@ public:
     return Fm;
     }
 // cartesian velocity damping during approach phase using Fs_star
- Vector6d HybridForceMotionController::computeFsStar(const Jacobian6x7& J0) const
+ Vector6d computeFsStar(const Jacobian6x7& J0) const
     {
     Vector6d cart_vel = J0 * dq_filtered_;
     Matrix6d kvf;
@@ -510,7 +548,7 @@ public:
     return -kvf * cart_vel;
     }
 // PI force-error control using Fa_star
- Vector6d HybridForceMotionController::computeFaStar(double dt)
+ Vector6d computeFaStar(double dt)
     {
     Vector6d wrench;
     { std::lock_guard<std::mutex> lock(wrench_mutex_); wrench = wrench_filtered_; }
@@ -525,19 +563,19 @@ public:
     { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
 
         error_integral_ += error * dt;
-        error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
+        error_integral.tail<3>() = error_integral.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
         error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_torque_I_error_).cwiseMin(max_torque_I_error_);
     
 
-    return kfp * error + kfi * force_error_integral_;
-
+    return kfp * error + kfi * error_integral_;
+    }
  // ============================================================================
 // computeTauS()
 // Eq (64): Gamma_s = -k_vq*A(q)*qdot — A-weighted raw joint damping, the
 // free 7th-DOF budget (Franka redundancy). Must be A-weighted, not
 // naively weighted, or the Eq (65-66) cancellation with F_rs fails.
 // ============================================================================
- Vector7d HybridForceMotionController::computeTauS(const Matrix7d& A) const
+ Vector7d computeTauS(const Matrix7d& A) const
     {
     double k_vq;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); k_vq = k_vq_; }
