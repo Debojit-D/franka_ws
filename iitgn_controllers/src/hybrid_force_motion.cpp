@@ -82,7 +82,10 @@ public:
         auto_declare<double>("velocity_filter_alpha", 0.1);                         // EWMA velocity filtering
         auto_declare<double>("wrench_filter_alpha", 0.2)                            // EWMA wrench filtering
         auto_declare<double>("k_vq", 0.2);                                          // Null space velocity damping gain, used to compute Frs_star
-        auto_declare<double>("max_force_error", 50.0);                              // -> max_force_error_ (N), clamp on instantaneous force error before it hits the integral term, used in computeFaStar()
+        auto_declare<std::vector<double>>("max_force_error", {30.0,30.0,30.0});                              // -> max_force_error_ (N), clamp on instantaneous force error before it hits the integral term, used in computeFaStar()
+        auto_declare<std::vector<double>>("max_torque_error", {5,5,5})
+        auto_declare<std::vector<double>>("max_force_I_error", {50,50,50})
+        auto_declare<std::vector<double>>("max_torque_I_error", {5,5,5})
 
         auto_declare<std::vector<double>>("surface_normal", {0.0, 0.0, 1.0});       // unit normal vector
         auto_declare<std::vector<double>>("workspace_min", {-0.75, -0.75, 0.02});  // -> workspace_min_, lower bound box corner, used in clampToWorkspace()  --- Is this really needed?
@@ -137,7 +140,22 @@ public:
         release_debounce_time_ = node->get_parameter("release_debounce_time").as_double();
         approach_timeout_      = node->get_parameter("approach_timeout").as_double();
         wrench_filter_alpha_   = std::clamp(node->get_parameter("wrench_filter_alpha").as_double(), 0.0, 1.0);
-        max_force_error_       = node->get_parameter("max_force_error").as_double();
+        auto force_err         = node->get_parameter("max_force_error").as_double_array();
+        auto torque_err        = node->get_parameter("max_torque_error").as_double_array();
+        auto force_I_error     = node->get_parameter("max_force_I_error").as_double_array();
+        auto torque_I_error    = node->get_parameter("max_torque_I_error").as_double_array();
+
+        if (force_err.size() != 3 || torque_err.size() != 3) {
+            RCLCPP_FATAL(logger,
+                "max_force_error and max_torque_error must each have exactly 3 elements.");
+            return controller_interface::CallbackReturn::FAILURE;
+        }
+
+        max_force_error_ =
+            Eigen::Vector3d(force_err[0], force_err[1], force_err[2]);
+
+        max_torque_error_ =
+            Eigen::Vector3d(torque_err[0], torque_err[1], torque_err[2]);
 
         if (lambda_ < 0.0 || contact_threshold_ < 0.0 || k_delta_tau_max_ <= 0.0 || k_vq_ < 0.0) {
         RCLCPP_FATAL(logger, "Invalid scalar parameter (negative damping/threshold, or non-positive delta_tau_max) — refusing to configure.");
@@ -180,7 +198,7 @@ public:
         std::bind(&HybridForceMotionController::parametersCallback, this, std::placeholders::_1));
 
     RCLCPP_INFO(node->get_logger(),
-                "HybridForceMotionController configured (FT-sensorless: force from O_F_ext_hat_K).");
+                "HybridForceMotionController configured (force from O_F_ext_hat_K).");
 
   } catch (const std::exception& e) {
     RCLCPP_ERROR(get_node()->get_logger(), "on_configure exception: %s", e.what());
@@ -499,19 +517,17 @@ public:
     Vector6d f_d = f_d_;
 
     Vector6d error = f_d - wrench;
-    double max_err;
-    { std::lock_guard<std::mutex> lock(params_mutex_); max_err = max_force_error_; }
-    error = error.cwiseMax(-max_err).cwiseMin(max_err);
+    error.head<3>() = error.head<3>().cwiseMax(-max_force_error_).cwiseMin(max_force_error_);
+
+    error.tail<3>() = error.tail<3>().cwiseMax(-max_torque_error_).cwiseMin(max_torque_error_);
 
     Matrix6d kfp, kfi;
     { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
 
-    const Vector6d trial_output = kfp * error + kfi * force_error_integral_;
-    const bool likely_saturated = trial_output.cwiseAbs().maxCoeff() > max_torques[num_joints - 1] * 2.0;
-    if (!likely_saturated) {
-        force_error_integral_ += error * dt;
-        force_error_integral_ = force_error_integral_.cwiseMax(-10.0).cwiseMin(10.0);
-    }
+        error_integral_ += error * dt;
+        error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
+        error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_torque_I_error_).cwiseMin(max_torque_I_error_);
+    
 
     return kfp * error + kfi * force_error_integral_;
 
