@@ -10,7 +10,6 @@
 #include <std_msgs/msg/string.hpp>
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <exception>
 #include <string>
@@ -24,7 +23,6 @@ namespace iitgn_controllers {
 controller_interface::InterfaceConfiguration
 SpringController::command_interface_configuration() const
 {
-  // Effort (torque) command interfaces for all 7 joints.
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
   for (int i = 1; i <= num_joints; ++i) {
@@ -36,27 +34,19 @@ SpringController::command_interface_configuration() const
 controller_interface::InterfaceConfiguration
 SpringController::state_interface_configuration() const
 {
-  // State interface layout — order is fixed, must match offsets in updateJointStates():
-  //   [0  .. 15] : FrankaCartesianPoseInterface  (O_T_EE, 4x4 col-major = 16 values)
+  // Fixed order — offsets must match updateJointStates():
+  //   [0  .. 15] : FrankaCartesianPoseInterface (O_T_EE, 16 values)
   //   [16 .. 22] : joint positions  (7)
   //   [23 .. 29] : joint velocities (7)
-  //   [30 .. ?? ] : FrankaRobotModel (Jacobian, mass, Coriolis, ...)
+  //   [30+]      : FrankaRobotModel (Jacobian, Coriolis, ...)
   //   [last]     : robot_time
   controller_interface::InterfaceConfiguration config;
   config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
 
-  for (const auto& name : franka_cartesian_pose_->get_state_interface_names()) {
-    config.names.push_back(name);
-  }
-  for (int i = 1; i <= num_joints; ++i) {
-    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/position");
-  }
-  for (int i = 1; i <= num_joints; ++i) {
-    config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity");
-  }
-  for (const auto& name : franka_robot_model_->get_state_interface_names()) {
-    config.names.push_back(name);
-  }
+  for (const auto& n : franka_cartesian_pose_->get_state_interface_names()) { config.names.push_back(n); }
+  for (int i = 1; i <= num_joints; ++i) { config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/position"); }
+  for (int i = 1; i <= num_joints; ++i) { config.names.push_back(arm_id_ + "_joint" + std::to_string(i) + "/velocity"); }
+  for (const auto& n : franka_robot_model_->get_state_interface_names())    { config.names.push_back(n); }
   config.names.push_back(arm_id_ + "/robot_time");
 
   return config;
@@ -67,58 +57,61 @@ SpringController::state_interface_configuration() const
 // ============================================================================
 
 controller_interface::return_type
-SpringController::update(const rclcpp::Time& /*time*/,
-                                     const rclcpp::Duration& period)
+SpringController::update(const rclcpp::Time& time, const rclcpp::Duration& period)
 {
-  // 1) Time bookkeeping
   const double dt    = std::max(period.seconds(), 1e-6);
   elapsed_time_step_ = dt;
   elapsed_time_     += dt;
 
-  // 2) Read joint states
   updateJointStates();
 
-  // 3) Apply velocity filter (same as ImpedanceController)
-  applyVelocityFilter(velocity_filter_alpha_);
+  // Read current filter alpha under params lock
+  double vel_filter_alpha;
+  double gain;
+  {
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    vel_filter_alpha = velocity_filter_alpha_;
+    gain             = filter_gain_;
+  }
+  applyVelocityFilter(vel_filter_alpha);
 
-  // 4) One-time init: latch EE pose on first call
+  // One-time init: latch EE pose on first call after activation
   if (initialization_flag_) {
     std::tie(initial_orientation_, initial_position_) =
         franka_cartesian_pose_->getCurrentOrientationAndTranslation();
 
-    position_d_target_    = initial_position_;
-    orientation_d_target_ = initial_orientation_;
-    position_d_           = initial_position_;
-    orientation_d_        = initial_orientation_;
-
+    position_d_target_            = initial_position_;
+    orientation_d_target_         = initial_orientation_;
+    position_d_                   = initial_position_;
+    orientation_d_                = initial_orientation_;
     trajectory_start_position_    = initial_position_;
     trajectory_start_orientation_ = initial_orientation_;
-
-    external_position_target_    = initial_position_;
-    external_orientation_target_ = initial_orientation_;
-
-    initial_q_          = q_;
-    initial_robot_time_ = state_interfaces_.back().get_value();
-    initialization_flag_ = false;
+    external_position_target_     = initial_position_;
+    external_orientation_target_  = initial_orientation_;
+    initial_q_                    = q_;
+    initial_robot_time_           = state_interfaces_.back().get_value();
+    last_cmd_time_                = time;
+    initialization_flag_          = false;
   } else {
     robot_time_ = state_interfaces_.back().get_value();
   }
 
-  // 5) Calculate desired Cartesian trajectory for this cycle
-  calculateDesiredCartesianTrajectory();
+  calculateDesiredCartesianTrajectory(time);
 
-  // 6) Smooth filter: slide desired pose toward target
-  position_d_    = filter_gain_ * position_d_target_ + (1.0 - filter_gain_) * position_d_;
-  orientation_d_ = orientation_d_.slerp(filter_gain_, orientation_d_target_);
+  // Smooth filter: slide desired pose toward target
+  position_d_    = gain * position_d_target_ + (1.0 - gain) * position_d_;
+  orientation_d_ = orientation_d_.slerp(gain, orientation_d_target_);
 
-  // 7) Compute Cartesian impedance torques
   Vector7d tau_d = calculateCartesianImpedanceTorques();
 
-  // 8) Rate-limit torque change for safety
-  tau_d    = saturateTorqueRate(tau_d, tau_J_d_);
+  double delta_tau_max;
+  {
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    delta_tau_max = k_delta_tau_max_;
+  }
+  tau_d    = saturateTorqueRate(tau_d, tau_J_d_, delta_tau_max);
   tau_J_d_ = tau_d;
 
-  // 9) Clamp to hardware torque limits and write to interfaces
   for (int i = 0; i < num_joints; ++i) {
     tau_d(i) = std::clamp(tau_d(i), -max_torques[i], max_torques[i]);
     command_interfaces_[i].set_value(tau_d(i));
@@ -135,31 +128,23 @@ CallbackReturn SpringController::on_init()
 {
   try {
     auto_declare<std::string>("arm_id", "fr3");
-
-    // Cartesian stiffness [tx, ty, tz, rx, ry, rz]
-    auto_declare<std::vector<double>>("cartesian_stiffness",
-                                     {200.0, 200.0, 200.0, 20.0, 20.0, 20.0});
-    // Cartesian damping [tx, ty, tz, rx, ry, rz] — D = 2*sqrt(K) critically damped
-    auto_declare<std::vector<double>>("cartesian_damping",
-                                     {28.28, 28.28, 28.28, 8.94, 8.94, 8.94});
-
+    auto_declare<std::vector<double>>("cartesian_stiffness", std::vector<double>{});
+    auto_declare<std::vector<double>>("cartesian_damping", std::vector<double>{});
     auto_declare<double>("nullspace_stiffness", 0.5);
-    auto_declare<std::vector<double>>("q_d_nullspace",
-                                     {0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785});
-
-    auto_declare<double>("filter_gain", 0.005);
-    auto_declare<double>("velocity_filter_alpha", 0.1);
-
+    auto_declare<std::vector<double>>("q_d_nullspace", std::vector<double>{});
+    auto_declare<double>("filter_gain", 0.1);
+    auto_declare<double>("velocity_filter_alpha", 0.3);
+    auto_declare<double>("delta_tau_max", 1.0);
+    auto_declare<double>("cmd_timeout_sec", 0.025);
     auto_declare<std::string>("impedance_mode", "position_impedance");
     auto_declare<double>("compliance_factor", 0.5);
     auto_declare<double>("trajectory_duration", 5.0);
-
     auto_declare<std::string>("command_topic", "/spring_command");
     auto_declare<std::string>("cmd_topic", "/NS_1/joint_velocity_controller/commands");
 
     RCLCPP_INFO(get_node()->get_logger(), "SpringController initialized.");
   } catch (const std::exception& e) {
-    RCLCPP_ERROR(get_node()->get_logger(), "Exception during on_init: %s", e.what());
+    RCLCPP_ERROR(get_node()->get_logger(), "on_init exception: %s", e.what());
     return CallbackReturn::ERROR;
   }
   return CallbackReturn::SUCCESS;
@@ -175,68 +160,80 @@ CallbackReturn SpringController::on_configure(
   try {
     auto node = get_node();
 
-    // ---- Read parameters ---------------------------------------------------
-    arm_id_                = node->get_parameter("arm_id").as_string();
-    nullspace_stiffness_   = node->get_parameter("nullspace_stiffness").as_double();
-    filter_gain_           = node->get_parameter("filter_gain").as_double();
-    velocity_filter_alpha_ = std::clamp(
-        node->get_parameter("velocity_filter_alpha").as_double(), 0.0, 1.0);
-    compliance_factor_   = node->get_parameter("compliance_factor").as_double();
-    trajectory_duration_ = node->get_parameter("trajectory_duration").as_double();
-    command_topic_       = node->get_parameter("command_topic").as_string();
-    cmd_topic_           = node->get_parameter("cmd_topic").as_string();
+    // ---- Read structural parameters (not runtime-changeable) ----------------
+    arm_id_        = node->get_parameter("arm_id").as_string();
+    command_topic_ = node->get_parameter("command_topic").as_string();
+    cmd_topic_     = node->get_parameter("cmd_topic").as_string();
 
-    // ---- Mode parsing (mirrors ImpedanceController) ------------------------
-    const std::string mode_str = node->get_parameter("impedance_mode").as_string();
-    if (mode_str == "position_impedance") {
-      impedance_mode_ = POSITION_IMPEDANCE;
-    } else if (mode_str == "trajectory_impedance") {
-      impedance_mode_ = TRAJECTORY_IMPEDANCE;
-    } else if (mode_str == "compliant_motion") {
-      impedance_mode_ = COMPLIANT_MOTION;
-    } else {
-      RCLCPP_WARN(node->get_logger(),
-                  "Unknown impedance_mode='%s', defaulting to position_impedance",
-                  mode_str.c_str());
-      impedance_mode_ = POSITION_IMPEDANCE;
+    // ---- Read all tunable parameters under params_mutex_ --------------------
+    {
+      std::lock_guard<std::mutex> lock(params_mutex_);
+
+      filter_gain_           = node->get_parameter("filter_gain").as_double();
+      velocity_filter_alpha_ = std::clamp(node->get_parameter("velocity_filter_alpha").as_double(), 0.0, 1.0);
+      k_delta_tau_max_       = node->get_parameter("delta_tau_max").as_double();
+      cmd_timeout_sec_       = node->get_parameter("cmd_timeout_sec").as_double();
+      nullspace_stiffness_   = node->get_parameter("nullspace_stiffness").as_double();
+      compliance_factor_     = node->get_parameter("compliance_factor").as_double();
+      trajectory_duration_   = node->get_parameter("trajectory_duration").as_double();
+
+      const std::string mode_str = node->get_parameter("impedance_mode").as_string();
+      if      (mode_str == "position_impedance")   impedance_mode_ = POSITION_IMPEDANCE;
+      else if (mode_str == "trajectory_impedance") impedance_mode_ = TRAJECTORY_IMPEDANCE;
+      else if (mode_str == "compliant_motion")     impedance_mode_ = COMPLIANT_MOTION;
+      else {
+        RCLCPP_WARN(node->get_logger(), "Unknown mode '%s', using position_impedance", mode_str.c_str());
+        impedance_mode_ = POSITION_IMPEDANCE;
+      }
+
+      const auto k_cart = node->get_parameter("cartesian_stiffness").as_double_array();
+      if (k_cart.size() != 6) {
+        RCLCPP_FATAL(node->get_logger(), "cartesian_stiffness needs 6 elements, got %zu", k_cart.size());
+        return CallbackReturn::FAILURE;
+      }
+      cartesian_stiffness_.setZero();
+      for (int i = 0; i < 6; ++i) cartesian_stiffness_(i, i) = k_cart[i];
+
+      const auto d_cart = node->get_parameter("cartesian_damping").as_double_array();
+      if (d_cart.size() != 6) {
+        RCLCPP_FATAL(node->get_logger(), "cartesian_damping needs 6 elements, got %zu", d_cart.size());
+        return CallbackReturn::FAILURE;
+      }
+      cartesian_damping_.setZero();
+      for (int i = 0; i < 6; ++i) cartesian_damping_(i, i) = d_cart[i];
+
+      // cartesian_stiffness and cartesian_damping are fully independent.
+      // Set any values you want in the YAML — no formula is enforced.
+      // Typical starting point: damping = 2*sqrt(stiffness) for critical damping,
+      // but you are free to tune both independently for your use case.
+
+      const auto q_ns = node->get_parameter("q_d_nullspace").as_double_array();
+      if (q_ns.size() != static_cast<size_t>(num_joints)) {
+        RCLCPP_FATAL(node->get_logger(), "q_d_nullspace needs %d elements, got %zu", num_joints, q_ns.size());
+        return CallbackReturn::FAILURE;
+      }
+      for (int i = 0; i < num_joints; ++i) q_d_nullspace_(i) = q_ns[i];
+
+      RCLCPP_INFO(node->get_logger(), "=== SpringController configured ===");
+      RCLCPP_INFO(node->get_logger(), "  arm_id           : %s", arm_id_.c_str());
+      RCLCPP_INFO(node->get_logger(), "  cmd_topic        : %s", cmd_topic_.c_str());
+      RCLCPP_INFO(node->get_logger(), "  filter_gain      : %.4f", filter_gain_);
+      RCLCPP_INFO(node->get_logger(), "  vel_filter_alpha : %.3f", velocity_filter_alpha_);
+      RCLCPP_INFO(node->get_logger(), "  delta_tau_max    : %.2f Nm", k_delta_tau_max_);
+      RCLCPP_INFO(node->get_logger(), "  cmd_timeout      : %.3f s", cmd_timeout_sec_);
+      RCLCPP_INFO(node->get_logger(), "  nullspace_k      : %.3f", nullspace_stiffness_);
+      RCLCPP_INFO(node->get_logger(),
+                  "  stiffness [tx,ty,tz,rx,ry,rz]: [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f]",
+                  k_cart[0], k_cart[1], k_cart[2], k_cart[3], k_cart[4], k_cart[5]);
+      RCLCPP_INFO(node->get_logger(),
+                  "  damping   [tx,ty,tz,rx,ry,rz]: [%.2f, %.2f, %.2f, %.2f, %.2f, %.2f]",
+                  d_cart[0], d_cart[1], d_cart[2], d_cart[3], d_cart[4], d_cart[5]);
     }
 
-    // ---- Cartesian stiffness (diagonal 6x6) --------------------------------
-    auto k_cart = node->get_parameter("cartesian_stiffness").as_double_array();
-    if (k_cart.size() != 6) {
-      RCLCPP_FATAL(node->get_logger(),
-                   "cartesian_stiffness must have 6 elements, got %zu", k_cart.size());
-      return CallbackReturn::FAILURE;
-    }
-    cartesian_stiffness_.setZero();
-    for (int i = 0; i < 6; ++i) { cartesian_stiffness_(i, i) = k_cart[i]; }
-
-    // ---- Cartesian damping (diagonal 6x6) ----------------------------------
-    auto d_cart = node->get_parameter("cartesian_damping").as_double_array();
-    if (d_cart.size() != 6) {
-      RCLCPP_FATAL(node->get_logger(),
-                   "cartesian_damping must have 6 elements, got %zu", d_cart.size());
-      return CallbackReturn::FAILURE;
-    }
-    cartesian_damping_.setZero();
-    for (int i = 0; i < 6; ++i) { cartesian_damping_(i, i) = d_cart[i]; }
-
-    // ---- Nullspace desired joint config ------------------------------------
-    auto q_ns = node->get_parameter("q_d_nullspace").as_double_array();
-    if (q_ns.size() != static_cast<size_t>(num_joints)) {
-      RCLCPP_FATAL(node->get_logger(),
-                   "q_d_nullspace must have %d elements, got %zu", num_joints, q_ns.size());
-      return CallbackReturn::FAILURE;
-    }
-    for (int i = 0; i < num_joints; ++i) { q_d_nullspace_(i) = q_ns[i]; }
-
-    // ---- Construct Franka semantic components ------------------------------
-    // arm_id_ acts as arm_prefix here (no trailing underscore needed —
-    // FrankaCartesianPoseInterface adds it internally when non-empty)
+    // ---- Franka semantic components -----------------------------------------
     franka_cartesian_pose_ =
         std::make_unique<franka_semantic_components::FrankaCartesianPoseInterface>(
-            franka_semantic_components::FrankaCartesianPoseInterface(
-                "", false));
+            franka_semantic_components::FrankaCartesianPoseInterface("", false));
 
     franka_robot_model_ =
         std::make_unique<franka_semantic_components::FrankaRobotModel>(
@@ -244,53 +241,145 @@ CallbackReturn SpringController::on_configure(
                 arm_id_ + "/" + k_robot_model_interface_name,
                 arm_id_ + "/" + k_robot_state_interface_name));
 
-    // ---- QoS for streaming topics ------------------------------------------
+    // ---- Subscribers --------------------------------------------------------
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile();
 
-    // ---- Subscriber 1: Cartesian pose commands -----------------------------
     command_subscriber_ =
         node->create_subscription<geometry_msgs::msg::PoseStamped>(
             command_topic_, qos,
-            std::bind(&SpringController::commandCallback,
-                      this, std::placeholders::_1));
+            std::bind(&SpringController::commandCallback, this, std::placeholders::_1));
 
-    // ---- Subscriber 2: Joint-space commands --------------------------------
     joint_command_subscriber_ =
         node->create_subscription<sensor_msgs::msg::JointState>(
             command_topic_ + "_joint", qos,
-            std::bind(&SpringController::jointCommandCallback,
-                      this, std::placeholders::_1));
+            std::bind(&SpringController::jointCommandCallback, this, std::placeholders::_1));
 
-    // ---- Subscriber 3: Runtime config --------------------------------------
     impedance_config_subscriber_ =
         node->create_subscription<std_msgs::msg::String>(
             command_topic_ + "_config", rclcpp::QoS(10),
-            std::bind(&SpringController::impedanceConfigCallback,
-                      this, std::placeholders::_1));
+            std::bind(&SpringController::impedanceConfigCallback, this, std::placeholders::_1));
 
-    // ---- Subscriber 4: Float64MultiArray joint velocities ------------------
-    // Same topic and message type as joint_velocity_controller / impedance_controller.
     vel_cmd_subscriber_ =
         node->create_subscription<std_msgs::msg::Float64MultiArray>(
             cmd_topic_, qos,
-            std::bind(&SpringController::cartesianVelCmdCallback,
-                      this, std::placeholders::_1));
+            std::bind(&SpringController::cartesianVelCmdCallback, this, std::placeholders::_1));
 
-    RCLCPP_INFO(node->get_logger(), "SpringController configured.");
-    RCLCPP_INFO(node->get_logger(), "  arm_id            : %s", arm_id_.c_str());
-    RCLCPP_INFO(node->get_logger(), "  impedance_mode    : %s", mode_str.c_str());
-    RCLCPP_INFO(node->get_logger(), "  command_topic     : %s", command_topic_.c_str());
-    RCLCPP_INFO(node->get_logger(), "  cmd_topic         : %s", cmd_topic_.c_str());
-    RCLCPP_INFO(node->get_logger(), "  filter_gain       : %.4f", filter_gain_);
-    RCLCPP_INFO(node->get_logger(), "  vel_filter_alpha  : %.3f", velocity_filter_alpha_);
-    RCLCPP_INFO(node->get_logger(), "  nullspace_k       : %.3f", nullspace_stiffness_);
+    // ---- Register runtime parameter callback --------------------------------
+    // This allows: ros2 param set /NS_1/spring_controller cartesian_stiffness "[200,200,200,20,20,20]"
+    // The callback fires immediately and updates the gains without any restart.
+    parameter_callback_handle_ = node->add_on_set_parameters_callback(
+        std::bind(&SpringController::parametersCallback, this, std::placeholders::_1));
+
+    RCLCPP_INFO(node->get_logger(),
+                "Runtime parameter updates enabled. Use: "
+                "ros2 param set /NS_1/spring_controller <param_name> <value>");
 
   } catch (const std::exception& e) {
-    RCLCPP_ERROR(get_node()->get_logger(), "Exception during on_configure: %s", e.what());
+    RCLCPP_ERROR(get_node()->get_logger(), "on_configure exception: %s", e.what());
     return CallbackReturn::ERROR;
   }
-
   return CallbackReturn::SUCCESS;
+}
+
+// ============================================================================
+// parametersCallback() — called by ROS2 on every ros2 param set
+// Updates all tunable gains immediately without restart.
+// NOT called for arm_id, command_topic, cmd_topic — those are structural.
+// ============================================================================
+
+rcl_interfaces::msg::SetParametersResult
+SpringController::parametersCallback(const std::vector<rclcpp::Parameter>& parameters)
+{
+  rcl_interfaces::msg::SetParametersResult result;
+  result.successful = true;
+
+  std::lock_guard<std::mutex> lock(params_mutex_);
+
+  for (const auto& param : parameters) {
+    const std::string& name = param.get_name();
+
+    if (name == "cartesian_stiffness") {
+      const auto vals = param.as_double_array();
+      if (vals.size() != 6) {
+        result.successful = false;
+        result.reason = "cartesian_stiffness needs exactly 6 values";
+        continue;
+      }
+      for (int i = 0; i < 6; ++i) cartesian_stiffness_(i, i) = vals[i];
+      RCLCPP_INFO(get_node()->get_logger(),
+                  "[RUNTIME] stiffness updated: [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f]",
+                  vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]);
+
+    } else if (name == "cartesian_damping") {
+      const auto vals = param.as_double_array();
+      if (vals.size() != 6) {
+        result.successful = false;
+        result.reason = "cartesian_damping needs exactly 6 values";
+        continue;
+      }
+      for (int i = 0; i < 6; ++i) cartesian_damping_(i, i) = vals[i];
+      RCLCPP_INFO(get_node()->get_logger(),
+                  "[RUNTIME] damping updated: [%.2f, %.2f, %.2f, %.2f, %.2f, %.2f]",
+                  vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]);
+
+    } else if (name == "nullspace_stiffness") {
+      nullspace_stiffness_ = param.as_double();
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] nullspace_stiffness = %.3f", nullspace_stiffness_);
+
+    } else if (name == "q_d_nullspace") {
+      const auto vals = param.as_double_array();
+      if (vals.size() != static_cast<size_t>(num_joints)) {
+        result.successful = false;
+        result.reason = "q_d_nullspace needs 7 values";
+        continue;
+      }
+      for (int i = 0; i < num_joints; ++i) q_d_nullspace_(i) = vals[i];
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] q_d_nullspace updated");
+
+    } else if (name == "filter_gain") {
+      filter_gain_ = std::clamp(param.as_double(), 0.001, 1.0);
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] filter_gain = %.4f", filter_gain_);
+
+    } else if (name == "velocity_filter_alpha") {
+      velocity_filter_alpha_ = std::clamp(param.as_double(), 0.0, 1.0);
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] velocity_filter_alpha = %.3f", velocity_filter_alpha_);
+
+    } else if (name == "delta_tau_max") {
+      k_delta_tau_max_ = std::max(0.1, param.as_double());
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] delta_tau_max = %.2f Nm", k_delta_tau_max_);
+
+    } else if (name == "cmd_timeout_sec") {
+      cmd_timeout_sec_ = std::max(0.005, param.as_double());
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] cmd_timeout_sec = %.3f s", cmd_timeout_sec_);
+
+    } else if (name == "compliance_factor") {
+      compliance_factor_ = std::clamp(param.as_double(), 0.0, 2.0);
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] compliance_factor = %.2f", compliance_factor_);
+
+    } else if (name == "trajectory_duration") {
+      trajectory_duration_ = std::max(0.1, param.as_double());
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] trajectory_duration = %.2f s", trajectory_duration_);
+
+    } else if (name == "impedance_mode") {
+      const std::string m = param.as_string();
+      if (m == "position_impedance")        impedance_mode_ = POSITION_IMPEDANCE;
+      else if (m == "trajectory_impedance") impedance_mode_ = TRAJECTORY_IMPEDANCE;
+      else if (m == "compliant_motion")     impedance_mode_ = COMPLIANT_MOTION;
+      else {
+        result.successful = false;
+        result.reason = "Unknown mode: " + m;
+        continue;
+      }
+      RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] impedance_mode = %s", m.c_str());
+
+    } else if (name == "arm_id" || name == "command_topic" || name == "cmd_topic") {
+      result.successful = false;
+      result.reason = name + " cannot be changed at runtime (requires controller restart)";
+      RCLCPP_WARN(get_node()->get_logger(), "%s", result.reason.c_str());
+    }
+    // Unknown params are silently allowed (may belong to other subsystems)
+  }
+  return result;
 }
 
 // ============================================================================
@@ -303,16 +392,17 @@ CallbackReturn SpringController::on_activate(
   franka_cartesian_pose_->assign_loaned_state_interfaces(state_interfaces_);
   franka_robot_model_->assign_loaned_state_interfaces(state_interfaces_);
 
-  initialization_flag_     = true;
-  elapsed_time_            = 0.0;
-  elapsed_time_step_       = 0.0;
+  initialization_flag_      = true;
+  elapsed_time_             = 0.0;
+  elapsed_time_step_        = 0.0;
   tau_J_d_.setZero();
   dq_filtered_.setZero();
   dq_cmd_.setZero();
-  new_command_received_    = false;
-  external_command_active_ = false;
-  velocity_only_streaming_ = false;
+  new_command_received_     = false;
+  external_command_active_  = false;
+  velocity_only_streaming_  = false;
   external_trajectory_time_ = 0.0;
+  last_cmd_time_            = get_node()->get_clock()->now();
 
   RCLCPP_INFO(get_node()->get_logger(), "SpringController activated.");
   return CallbackReturn::SUCCESS;
@@ -337,13 +427,8 @@ CallbackReturn SpringController::on_deactivate(
 
 void SpringController::updateJointStates()
 {
-  // Fixed offsets matching state_interface_configuration() order:
-  //   [0..15]  FrankaCartesianPoseInterface (16 values)
-  //   [16..22] joint positions
-  //   [23..29] joint velocities
   constexpr int kPoseOffset     = 16;
   constexpr int kVelocityOffset = 23;
-
   for (int i = 0; i < num_joints; ++i) {
     q_(i)  = state_interfaces_.at(kPoseOffset     + i).get_value();
     dq_(i) = state_interfaces_.at(kVelocityOffset + i).get_value();
@@ -352,24 +437,73 @@ void SpringController::updateJointStates()
 
 // ============================================================================
 // calculateDesiredCartesianTrajectory()
-// Mirrors ImpedanceController::calculateDesiredTrajectory() in Cartesian space.
 // ============================================================================
 
-void SpringController::calculateDesiredCartesianTrajectory()
+void SpringController::calculateDesiredCartesianTrajectory(const rclcpp::Time& time)
 {
   if (new_command_received_) {
     processExternalCommand();
     new_command_received_ = false;
   }
 
-  // ---- External command active --------------------------------------------
   if (external_command_active_) {
 
-    // ------------------------------------------------------------------
-    // VELOCITY STREAMING: Python scripts publish joint velocities.
-    // Map dq_cmd through Jacobian → Cartesian velocity → integrate pose.
-    // ------------------------------------------------------------------
     if (velocity_only_streaming_) {
+      // ------------------------------------------------------------------
+      // Check for stop condition:
+      //   (a) timeout  — publisher has stopped sending messages
+      //   (b) zero cmd — Python explicitly sent zeros before stopping
+      //
+      // In BOTH cases: snap position_d_ and position_d_target_ to the
+      // actual current EE position. This makes cartesian_error = 0
+      // immediately, eliminating all residual spring force and drift.
+      // ------------------------------------------------------------------
+
+      const double cmd_age = (time - last_cmd_time_).seconds();
+
+      double timeout;
+      {
+        std::lock_guard<std::mutex> lock(params_mutex_);
+        timeout = cmd_timeout_sec_;
+      }
+
+      bool is_zero;
+      {
+        std::lock_guard<std::mutex> lock(command_mutex_);
+        is_zero = (dq_cmd_.norm() < 1e-6);
+      }
+
+      const bool should_stop = (cmd_age > timeout) || is_zero;
+
+      if (should_stop) {
+        // Snap desired pose to actual current EE position.
+        // cartesian_error = 0 immediately → no spring force → clean stop.
+        auto [cur_ori, cur_pos] =
+            franka_cartesian_pose_->getCurrentOrientationAndTranslation();
+
+        position_d_target_    = cur_pos;
+        orientation_d_target_ = cur_ori;
+        position_d_           = cur_pos;
+        orientation_d_        = cur_ori;
+
+        // Zero the velocity command but KEEP streaming mode active.
+        // This holds the current position instead of falling back to
+        // POSITION_IMPEDANCE which would pull the robot to initial_position_.
+        // Behaviour matches joint_velocity_controller: robot stops at current pose.
+        {
+          std::lock_guard<std::mutex> lock(command_mutex_);
+          dq_cmd_.setZero();
+          // external_command_active_ and velocity_only_streaming_ stay true.
+          // Next cycle: is_zero=true → snap again → stable hold at current pose.
+        }
+        return;
+      }
+
+      // ------------------------------------------------------------------
+      // Normal streaming: integrate dq_cmd every 1kHz cycle.
+      // 5 × (v × 1ms) == 1 × (v × 5ms) — same displacement as 200Hz,
+      // but continuous rather than stepwise → smooth motion.
+      // ------------------------------------------------------------------
       std::array<double, 42> jacobian_array =
           franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
       Eigen::Map<Eigen::Matrix<double, 6, 7>> J(jacobian_array.data());
@@ -380,23 +514,20 @@ void SpringController::calculateDesiredCartesianTrajectory()
         cart_vel = J * dq_cmd_;
       }
 
-      // Integrate position
       position_d_target_ += cart_vel.head(3) * elapsed_time_step_;
 
-      // Integrate orientation via angular velocity
-      Eigen::Vector3d omega = cart_vel.tail(3);
+      const Eigen::Vector3d omega = cart_vel.tail(3);
       const double angle = omega.norm() * elapsed_time_step_;
       if (angle > 1e-10) {
-        Eigen::AngleAxisd delta_rot(angle, omega.normalized());
-        orientation_d_target_ = Eigen::Quaterniond(delta_rot) * orientation_d_target_;
+        orientation_d_target_ =
+            Eigen::Quaterniond(Eigen::AngleAxisd(angle, omega.normalized())) *
+            orientation_d_target_;
         orientation_d_target_.normalize();
       }
       return;
     }
 
-    // ------------------------------------------------------------------
-    // SMOOTH TRAJECTORY: min-jerk interpolation to external pose target.
-    // ------------------------------------------------------------------
+    // ---- Smooth trajectory mode ------------------------------------------
     const double T = std::max(trajectory_duration_, 1e-3);
     const double t = std::min(external_trajectory_time_ / T, 1.0);
     const double s = 3.0 * t * t - 2.0 * t * t * t;
@@ -404,45 +535,42 @@ void SpringController::calculateDesiredCartesianTrajectory()
     position_d_target_ =
         trajectory_start_position_ +
         s * (external_position_target_ - trajectory_start_position_);
-
     orientation_d_target_ =
         trajectory_start_orientation_.slerp(s, external_orientation_target_);
 
     external_trajectory_time_ += elapsed_time_step_;
 
-    const double pos_error = (external_position_target_ - position_d_).norm();
-    if (t >= 1.0 && pos_error < 0.005) {
+    if (t >= 1.0 && (external_position_target_ - position_d_).norm() < 0.005) {
       external_command_active_  = false;
       external_trajectory_time_ = 0.0;
-      RCLCPP_INFO(get_node()->get_logger(),
-                  "Cartesian target reached (pos_error = %.4f m)", pos_error);
+      RCLCPP_INFO(get_node()->get_logger(), "Cartesian target reached.");
     }
     return;
   }
 
-  // ---- Internal mode behaviour -------------------------------------------
-  switch (impedance_mode_) {
+  // ---- Internal mode -------------------------------------------------------
+  double traj_dur;
+  {
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    traj_dur = trajectory_duration_;
+  }
 
+  switch (impedance_mode_) {
     case POSITION_IMPEDANCE:
       position_d_target_    = initial_position_;
       orientation_d_target_ = initial_orientation_;
       break;
 
     case TRAJECTORY_IMPEDANCE: {
-      const double T = std::max(trajectory_duration_, 1e-3);
+      const double T = std::max(traj_dur, 1e-3);
       const double t = std::min(elapsed_time_ / T, 1.0);
       const double s = 3.0 * t * t - 2.0 * t * t * t;
-
-      position_d_target_ =
-          initial_position_ +
-          s * (external_position_target_ - initial_position_);
-      orientation_d_target_ =
-          initial_orientation_.slerp(s, external_orientation_target_);
+      position_d_target_    = initial_position_ + s * (external_position_target_ - initial_position_);
+      orientation_d_target_ = initial_orientation_.slerp(s, external_orientation_target_);
       break;
     }
 
     case COMPLIANT_MOTION:
-      // Hold current filtered pose — stiffness scaled down in torque calc.
       position_d_target_    = position_d_;
       orientation_d_target_ = orientation_d_;
       break;
@@ -457,55 +585,63 @@ void SpringController::calculateDesiredCartesianTrajectory()
 SpringController::Vector7d
 SpringController::calculateCartesianImpedanceTorques()
 {
-  // ---- Current EE pose -----------------------------------------------------
   auto [current_orientation, current_position] =
       franka_cartesian_pose_->getCurrentOrientationAndTranslation();
 
-  // ---- 6-DOF Cartesian pose error ------------------------------------------
-  Eigen::Vector3d position_error = position_d_ - current_position;
+  // Position error
+  const Eigen::Vector3d position_error = position_d_ - current_position;
 
+  // Orientation error — shortest path
   Eigen::Quaterniond q_d = orientation_d_;
-  Eigen::Quaterniond q_c = current_orientation;
-  if (q_c.coeffs().dot(q_d.coeffs()) < 0.0) {
-    q_d.coeffs() = -q_d.coeffs();
-  }
-  Eigen::Quaterniond q_err      = q_d * q_c.inverse();
-  Eigen::Vector3d    orient_err = q_err.vec();
+  const Eigen::Quaterniond q_c = current_orientation;
+  if (q_c.coeffs().dot(q_d.coeffs()) < 0.0) q_d.coeffs() = -q_d.coeffs();
+  const Eigen::Vector3d orient_err = (q_d * q_c.inverse()).vec();
 
   Vector6d cartesian_error;
   cartesian_error.head(3) = position_error;
   cartesian_error.tail(3) = orient_err;
 
-  // ---- Robot model ---------------------------------------------------------
+  // Robot model quantities
   std::array<double, 7> coriolis_array = franka_robot_model_->getCoriolisForceVector();
-  Eigen::Map<Vector7d>  coriolis(coriolis_array.data());
+  Eigen::Map<Vector7d> coriolis(coriolis_array.data());
 
   std::array<double, 42> jacobian_array =
       franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
   Eigen::Map<Eigen::Matrix<double, 6, 7>> J(jacobian_array.data());
 
-  // ---- Actual Cartesian velocity -------------------------------------------
-  Vector6d cartesian_velocity = J * dq_filtered_;
+  const Vector6d cartesian_velocity = J * dq_filtered_;
 
-  // ---- Impedance wrench (scale stiffness in compliant mode) ----------------
-  // In compliant mode: scale stiffness by c, damping by sqrt(c) to preserve damping ratio.
-  // Critical damping requires D = 2*sqrt(K). If K -> c*K then D -> sqrt(c)*D.
-  const double k_scale = (impedance_mode_ == COMPLIANT_MOTION) ? compliance_factor_ : 1.0;
-  const double d_scale = (impedance_mode_ == COMPLIANT_MOTION) ? std::sqrt(compliance_factor_) : 1.0;
+  // Read gains under params lock
+  Matrix6d K, D;
+  double ns_k, comp;
+  Vector7d q_ns;
+  ControllerMode mode;
+  {
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    K    = cartesian_stiffness_;
+    D    = cartesian_damping_;
+    ns_k = nullspace_stiffness_;
+    comp = compliance_factor_;
+    q_ns = q_d_nullspace_;
+    mode = impedance_mode_;
+  }
 
-  Vector6d F_impedance =
-      (k_scale * cartesian_stiffness_) * cartesian_error -
-      (d_scale * cartesian_damping_) * cartesian_velocity;
+  // K and D are fully independent — set any values in YAML.
+  // In compliant mode, both are scaled to keep their ratio intact.
+  const double k_scale = (mode == COMPLIANT_MOTION) ? comp : 1.0;
+  const double d_scale = (mode == COMPLIANT_MOTION) ? std::sqrt(comp) : 1.0;
 
-  Vector7d tau_task = J.transpose() * F_impedance;
+  const Vector6d F_impedance =
+      (k_scale * K) * cartesian_error - (d_scale * D) * cartesian_velocity;
 
-  // ---- Nullspace torques ---------------------------------------------------
-  Eigen::MatrixXd JJt   = J * J.transpose();
-  Eigen::MatrixXd J_inv = J.transpose() * JJt.inverse();
-  Vector7d tau_nullspace =
+  const Vector7d tau_task = J.transpose() * F_impedance;
+
+  // Nullspace: keeps elbow near preferred config without disturbing EE
+  const Eigen::MatrixXd JJt   = J * J.transpose();
+  const Eigen::MatrixXd J_inv = J.transpose() * JJt.inverse();
+  const Vector7d tau_nullspace =
       (Eigen::MatrixXd::Identity(7, 7) - J.transpose() * J_inv.transpose()) *
-      (nullspace_stiffness_ * (q_d_nullspace_ - q_) -
-       (2.0 * std::sqrt(nullspace_stiffness_)) * dq_filtered_);
+      (ns_k * (q_ns - q_) - (2.0 * std::sqrt(ns_k)) * dq_filtered_);
 
   return tau_task + coriolis + tau_nullspace;
 }
@@ -516,33 +652,29 @@ SpringController::calculateCartesianImpedanceTorques()
 
 void SpringController::processExternalCommand()
 {
-  if (!external_command_active_) { return; }
+  if (!external_command_active_) return;
   trajectory_start_position_    = position_d_;
   trajectory_start_orientation_ = orientation_d_;
   external_trajectory_time_     = 0.0;
 }
 
 // ============================================================================
-// commandCallback() — geometry_msgs/PoseStamped
+// commandCallback() — PoseStamped direct Cartesian target
 // ============================================================================
 
 void SpringController::commandCallback(
     const geometry_msgs::msg::PoseStamped::SharedPtr msg)
 {
-  if (!msg) { return; }
+  if (!msg) return;
 
-  Eigen::Vector3d new_pos(msg->pose.position.x,
-                          msg->pose.position.y,
-                          msg->pose.position.z);
-  Eigen::Quaterniond new_ori(msg->pose.orientation.w,
-                             msg->pose.orientation.x,
-                             msg->pose.orientation.y,
-                             msg->pose.orientation.z);
+  Eigen::Vector3d new_pos(msg->pose.position.x, msg->pose.position.y, msg->pose.position.z);
+  Eigen::Quaterniond new_ori(msg->pose.orientation.w, msg->pose.orientation.x,
+                             msg->pose.orientation.y, msg->pose.orientation.z);
   new_ori.normalize();
 
   if (!validateCartesianLimits(new_pos)) {
     RCLCPP_WARN(get_node()->get_logger(),
-                "Pose command rejected: [%.3f, %.3f, %.3f] exceeds workspace limit (%.3f m).",
+                "Pose rejected: [%.3f,%.3f,%.3f] exceeds %.3f m workspace limit.",
                 new_pos.x(), new_pos.y(), new_pos.z(), k_workspace_limit_);
     return;
   }
@@ -553,145 +685,139 @@ void SpringController::commandCallback(
   external_command_active_     = true;
   velocity_only_streaming_     = false;
   new_command_received_        = true;
-
-  RCLCPP_INFO(get_node()->get_logger(),
-              "Cartesian pose command: [%.3f, %.3f, %.3f]",
-              new_pos.x(), new_pos.y(), new_pos.z());
 }
 
 // ============================================================================
-// jointCommandCallback() — sensor_msgs/JointState
+// jointCommandCallback() — JointState velocity-only
 // ============================================================================
 
 void SpringController::jointCommandCallback(
     const sensor_msgs::msg::JointState::SharedPtr msg)
 {
-  if (!msg) { return; }
-
-  const bool has_vel = (msg->velocity.size() == static_cast<size_t>(num_joints));
-  if (!has_vel) {
+  if (!msg) return;
+  if (msg->velocity.size() != static_cast<size_t>(num_joints)) {
     RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 2000,
-                         "Joint command: velocity field must have %d elements. Ignoring.",
-                         num_joints);
+                         "Joint cmd needs %d velocities. Ignoring.", num_joints);
     return;
   }
-
+  constexpr double kCmdAlpha = 0.5;
   std::lock_guard<std::mutex> lock(command_mutex_);
   for (int i = 0; i < num_joints; ++i) {
-    dq_cmd_(i) = msg->velocity[i];
+    dq_cmd_(i) = (1.0 - kCmdAlpha) * dq_cmd_(i) + kCmdAlpha * msg->velocity[i];
   }
   external_command_active_ = true;
   velocity_only_streaming_ = true;
   new_command_received_    = true;
+  last_cmd_time_           = get_node()->get_clock()->now();
 }
 
 // ============================================================================
-// cartesianVelCmdCallback() — std_msgs/Float64MultiArray
-// Primary interface for Python pick-and-place scripts.
-// Same topic / message type as joint_velocity_controller / impedance_controller.
+// cartesianVelCmdCallback() — Float64MultiArray
+// Primary path for Python pick-and-place scripts.
+// Same topic / message type as joint_velocity_controller.
 // ============================================================================
 
 void SpringController::cartesianVelCmdCallback(
     const std_msgs::msg::Float64MultiArray::SharedPtr msg)
 {
   if (!msg || msg->data.size() != static_cast<size_t>(num_joints)) {
-    RCLCPP_WARN_THROTTLE(
-        get_node()->get_logger(), *get_node()->get_clock(), 2000,
-        "spring_controller: expected %d velocities on '%s', got %zu — ignoring.",
-        num_joints, cmd_topic_.c_str(), msg ? msg->data.size() : 0UL);
+    RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 2000,
+                         "Expected %d velocities, got %zu. Ignoring.",
+                         num_joints, msg ? msg->data.size() : 0UL);
     return;
   }
-
+  // Smooth commanded velocity to reduce jerkiness at waypoint transitions.
+  // Exponential filter: dq_cmd_ = (1-alpha)*dq_cmd_ + alpha*new_cmd
+  // alpha=0.5 → ~3 message cycles (15ms at 200Hz) to reach new velocity.
+  // This prevents abrupt direction changes from spiking the spring force.
+  constexpr double kCmdAlpha = 0.5;
   std::lock_guard<std::mutex> lock(command_mutex_);
   for (int i = 0; i < num_joints; ++i) {
-    dq_cmd_(i) = msg->data[i];
+    dq_cmd_(i) = (1.0 - kCmdAlpha) * dq_cmd_(i) + kCmdAlpha * msg->data[i];
   }
   external_command_active_ = true;
   velocity_only_streaming_ = true;
   new_command_received_    = true;
+  last_cmd_time_           = get_node()->get_clock()->now();
 }
 
 // ============================================================================
-// impedanceConfigCallback() — std_msgs/String
-// Mirrors ImpedanceController::impedanceConfigCallback() exactly.
+// impedanceConfigCallback() — runtime reconfiguration via String topic
 // Commands: stop | home | mode:<n> | compliance:<val> | trajectory_duration:<val>
 // ============================================================================
 
 void SpringController::impedanceConfigCallback(
     const std_msgs::msg::String::SharedPtr msg)
 {
-  if (!msg) { return; }
-  const std::string command = msg->data;
+  if (!msg) return;
+  const std::string cmd = msg->data;
 
-  if (command == "stop") {
-    std::lock_guard<std::mutex> lock(command_mutex_);
-    external_command_active_ = false;
-    velocity_only_streaming_ = false;
-    dq_cmd_.setZero();
-    position_d_target_    = position_d_;
-    orientation_d_target_ = orientation_d_;
-    RCLCPP_INFO(get_node()->get_logger(), "spring_controller: stop.");
+  if (cmd == "stop") {
+    // Snap to current EE pose and hold it.
+    // Keep streaming mode active with zero velocity so the robot holds
+    // exactly where it is — does NOT move back to initial_position_.
+    auto [cur_ori, cur_pos] =
+        franka_cartesian_pose_->getCurrentOrientationAndTranslation();
+    position_d_target_    = cur_pos;
+    orientation_d_target_ = cur_ori;
+    position_d_           = cur_pos;
+    orientation_d_        = cur_ori;
+    {
+      std::lock_guard<std::mutex> lock(command_mutex_);
+      dq_cmd_.setZero();
+      external_command_active_ = true;
+      velocity_only_streaming_ = true;
+    }
+    RCLCPP_INFO(get_node()->get_logger(), "spring_controller: STOP — holding current EE pose.");
     return;
   }
 
-  if (command == "home") {
+  if (cmd == "home") {
     std::lock_guard<std::mutex> lock(command_mutex_);
     external_position_target_    = initial_position_;
     external_orientation_target_ = initial_orientation_;
     external_command_active_     = true;
     velocity_only_streaming_     = false;
     new_command_received_        = true;
-    RCLCPP_INFO(get_node()->get_logger(), "spring_controller: homing.");
+    RCLCPP_INFO(get_node()->get_logger(), "spring_controller: homing to initial EE pose.");
     return;
   }
 
-  if (command.rfind("mode:", 0) == 0) {
-    const std::string mode_str = command.substr(5);
-    if (mode_str == "position_impedance")   { impedance_mode_ = POSITION_IMPEDANCE; }
-    else if (mode_str == "trajectory_impedance") { impedance_mode_ = TRAJECTORY_IMPEDANCE; }
-    else if (mode_str == "compliant_motion") { impedance_mode_ = COMPLIANT_MOTION; }
-    else {
-      RCLCPP_WARN(get_node()->get_logger(),
-                  "spring_controller: unknown mode '%s'", mode_str.c_str());
-      return;
-    }
-    RCLCPP_INFO(get_node()->get_logger(),
-                "spring_controller: mode → '%s'", mode_str.c_str());
+  if (cmd.rfind("mode:", 0) == 0) {
+    const std::string m = cmd.substr(5);
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    if (m == "position_impedance")        impedance_mode_ = POSITION_IMPEDANCE;
+    else if (m == "trajectory_impedance") impedance_mode_ = TRAJECTORY_IMPEDANCE;
+    else if (m == "compliant_motion")     impedance_mode_ = COMPLIANT_MOTION;
+    else { RCLCPP_WARN(get_node()->get_logger(), "Unknown mode: %s", m.c_str()); return; }
+    RCLCPP_INFO(get_node()->get_logger(), "spring_controller: mode -> %s", m.c_str());
     return;
   }
 
-  if (command.rfind("compliance:", 0) == 0) {
+  if (cmd.rfind("compliance:", 0) == 0) {
     try {
-      compliance_factor_ = std::clamp(
-          std::stod(command.substr(std::string("compliance:").size())), 0.0, 2.0);
-      RCLCPP_INFO(get_node()->get_logger(),
-                  "spring_controller: compliance_factor → %.2f", compliance_factor_);
-    } catch (const std::exception& e) {
-      RCLCPP_WARN(get_node()->get_logger(),
-                  "spring_controller: bad compliance value — %s", e.what());
-    }
+      std::lock_guard<std::mutex> lock(params_mutex_);
+      compliance_factor_ = std::clamp(std::stod(cmd.substr(11)), 0.0, 2.0);
+      RCLCPP_INFO(get_node()->get_logger(), "spring_controller: compliance = %.2f", compliance_factor_);
+    } catch (...) {}
     return;
   }
 
-  if (command.rfind("trajectory_duration:", 0) == 0) {
+  if (cmd.rfind("trajectory_duration:", 0) == 0) {
     try {
-      trajectory_duration_ = std::max(
-          0.1, std::stod(command.substr(std::string("trajectory_duration:").size())));
-      RCLCPP_INFO(get_node()->get_logger(),
-                  "spring_controller: trajectory_duration → %.2f s", trajectory_duration_);
-    } catch (const std::exception& e) {
-      RCLCPP_WARN(get_node()->get_logger(),
-                  "spring_controller: bad trajectory_duration — %s", e.what());
-    }
+      std::lock_guard<std::mutex> lock(params_mutex_);
+      trajectory_duration_ = std::max(0.1, std::stod(cmd.substr(20)));
+      RCLCPP_INFO(get_node()->get_logger(), "spring_controller: traj_dur = %.2f s", trajectory_duration_);
+    } catch (...) {}
     return;
   }
 
   RCLCPP_WARN_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 2000,
-                       "spring_controller: unknown config command '%s'", command.c_str());
+                       "spring_controller: unknown command '%s'", cmd.c_str());
 }
 
 // ============================================================================
-// applyVelocityFilter()
+// Helpers
 // ============================================================================
 
 void SpringController::applyVelocityFilter(double alpha)
@@ -700,31 +826,22 @@ void SpringController::applyVelocityFilter(double alpha)
   dq_filtered_ = (1.0 - alpha) * dq_filtered_ + alpha * dq_;
 }
 
-// ============================================================================
-// validateCartesianLimits()
-// ============================================================================
-
-bool SpringController::validateCartesianLimits(
-    const Eigen::Vector3d& position) const
+bool SpringController::validateCartesianLimits(const Eigen::Vector3d& position) const
 {
   return position.norm() <= k_workspace_limit_;
 }
 
-// ============================================================================
-// saturateTorqueRate()
-// ============================================================================
-
 SpringController::Vector7d
 SpringController::saturateTorqueRate(const Vector7d& tau_d_calculated,
-                                                  const Vector7d& tau_J_d)
+                                     const Vector7d& tau_J_d,
+                                     double delta_tau_max)
 {
-  Vector7d tau_saturated;
+  Vector7d out;
   for (int i = 0; i < num_joints; ++i) {
     const double diff = tau_d_calculated(i) - tau_J_d(i);
-    tau_saturated(i) =
-        tau_J_d(i) + std::max(std::min(diff, k_delta_tau_max_), -k_delta_tau_max_);
+    out(i) = tau_J_d(i) + std::max(std::min(diff, delta_tau_max), -delta_tau_max);
   }
-  return tau_saturated;
+  return out;
 }
 
 }  // namespace iitgn_controllers
