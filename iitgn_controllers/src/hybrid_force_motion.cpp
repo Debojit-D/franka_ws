@@ -1,7 +1,4 @@
-#ifndef MY_CUSTOM_CONTROLLER_HPP_
-#define MY_CUSTOM_CONTROLLER_HPP_
-
-#include <iitgn_controllers/impedance_controller.hpp>
+#include <iitgn_controllers/hybrid_force_motion.hpp>
 #include <iitgn_controllers/robot_utils.hpp>
 
 #include <pluginlib/class_list_macros.hpp>
@@ -20,40 +17,79 @@
 #include <string>
 #include <vector>
 
-namespace my_namespace {
+namespace iitgn_controllers {
 
-bool fillDiag6(const std::vector<double>& vec, Eigen::Matrix<double, 6, 6>& mat, const std::string& name, rclcpp::Logger logger)
+void HybridForceMotionController::commandCallback(
+    const geometry_msgs::msg::PoseStamped::SharedPtr msg)
 {
-    if (vec.size() != 6) {
-        RCLCPP_FATAL(logger, "Parameter '%s' must have exactly 6 elements.", name.c_str());
-        return false;
-    }
-    mat = Eigen::Matrix<double, 6, 6>::Zero();
-    for (size_t i = 0; i < 6; ++i) {
-        mat(i, i) = vec[i];
-    }
-    return true;
+  if (!msg) {
+    return;
+  }
+
+  Eigen::Vector3d p(
+      msg->pose.position.x,
+      msg->pose.position.y,
+      msg->pose.position.z);
+
+  if (!p.allFinite()) {
+    return;
+  }
+
+  p = p.cwiseMax(workspace_min_).cwiseMin(workspace_max_);
+  p_d_ = p;
+
+  Eigen::Quaterniond q(
+      msg->pose.orientation.w,
+      msg->pose.orientation.x,
+      msg->pose.orientation.y,
+      msg->pose.orientation.z);
+
+  if (!q.coeffs().allFinite() || q.norm() < 1e-6) {
+    return;
+  }
+
+  q.normalize();
+  R_d_ = q;
 }
 
-bool diagNonNegative(const Eigen::Matrix<double, 6, 6>& mat)
+void HybridForceMotionController::configCallback(
+    const std_msgs::msg::String::SharedPtr msg)
 {
-    for (int i = 0; i < 6; ++i) {
-        if (mat(i, i) < 0.0) {
-            return false;
-        }
-    }
-    return true;
-}
+  if (!msg) {
+    return;
+  }
 
-class HybridForceMotionController : public controller_interface::ControllerInterface {
-public:
-  HybridForceMotionController() = default;
+  const std::string& cmd = msg->data;
+
+  if (cmd == "approach") {
+    if (phase_ == FREE_MOTION) {
+      phase_ = APPROACHING_SURFACE;
+      approach_elapsed_ = 0.0;
+      contact_debounce_elapsed_ = 0.0;
+    }
+    return;
+  }
+
+  if (cmd == "retract") {
+    phase_ = FREE_MOTION;
+    approach_elapsed_ = 0.0;
+    contact_debounce_elapsed_ = 0.0;
+    release_debounce_elapsed_ = 0.0;
+    force_error_integral_.setZero();
+    return;
+  }
+
+  if (cmd.rfind("force_z:", 0) == 0) {
+    f_d_(2) = std::stod(cmd.substr(8));
+    return;
+  }
+}
 
   // ---------------------------------------------------------
   // 1. Interface Configurations (Hardware connections)
   // ---------------------------------------------------------
 
-  controller_interface::InterfaceConfiguration command_interface_configuration() const
+  controller_interface::InterfaceConfiguration HybridForceMotionController::command_interface_configuration() const
   {
     controller_interface::InterfaceConfiguration config;
     config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -62,7 +98,7 @@ public:
   }
   return config;
   }
-  controller_interface::InterfaceConfiguration state_interface_configuration() const
+  controller_interface::InterfaceConfiguration HybridForceMotionController::state_interface_configuration() const
   {
     controller_interface::InterfaceConfiguration config;
     config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
@@ -96,7 +132,7 @@ public:
 
   // auto_declare<T>(name, default_value): parameter called "name" of type "T" and its default value if not set
 
-  controller_interface::CallbackReturn on_init() override;
+  controller_interface::CallbackReturn HybridForceMotionController::on_init()
 {
     try{
         auto_declare<std::string>("arm_id", "fr3");
@@ -136,7 +172,7 @@ public:
 }
 
                                         //// ON_CONFIGURE ////
-  controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State&) override;
+  controller_interface::CallbackReturn HybridForceMotionController::on_configure(const rclcpp_lifecycle::State&) 
   {
     try{
         auto node = get_node();
@@ -183,10 +219,11 @@ public:
         auto force_I_error     = node->get_parameter("max_force_I_error").as_double_array();
         auto torque_I_error    = node->get_parameter("max_torque_I_error").as_double_array();
 
-        if (force_err.size() != 3 || torque_err.size() != 3) {
-            RCLCPP_FATAL(logger,
-                "max_force_error and max_torque_error must each have exactly 3 elements.");
-            return controller_interface::CallbackReturn::FAILURE;
+        if (force_err.size() != 3 || torque_err.size() != 3 ||
+            force_I_error.size() != 3 || torque_I_error.size() != 3) {
+        RCLCPP_FATAL(logger,
+            "max_force_error, max_torque_error, max_force_I_error, and max_torque_I_error must each have 3 elements.");
+        return controller_interface::CallbackReturn::FAILURE;
         }
 
         max_force_error_ =
@@ -254,7 +291,7 @@ public:
   }
 
                                     //// ON_ACTIVATE ////
-  controller_interface::CallbackReturn on_activate(const rclcpp_lifecycle::State&) override
+  controller_interface::CallbackReturn HybridForceMotionController::on_activate(const rclcpp_lifecycle::State&) 
   {
     auto logger = get_node()->get_logger();
 
@@ -311,7 +348,7 @@ public:
   }
                                     //// ON_DEACTIVATE ////
 
-  controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override
+  controller_interface::CallbackReturn HybridForceMotionController::on_deactivate(const rclcpp_lifecycle::State& previous_state) 
   {
   franka_cartesian_pose_->release_interfaces();
   franka_robot_model_->release_interfaces();
@@ -319,7 +356,7 @@ public:
   return controller_interface::CallbackReturn::SUCCESS;
   }
 
-  void updateExternalWrench()
+  void HybridForceMotionController::updateExternalWrench()
 {
   const franka::RobotState state = franka_robot_state_->getRobotState();
 
@@ -349,7 +386,7 @@ public:
   // ---------------------------------------------------------
   // 3. The Real-Time Loop
   // ---------------------------------------------------------
-  controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period) override
+  controller_interface::return_type HybridForceMotionController::update(const rclcpp::Time& time, const rclcpp::Duration& period) 
   {
     const double dt = std::max(period.seconds(), 10e-6);
 
@@ -394,7 +431,7 @@ public:
     // command dispatch
 
     for (int i = 0; i < num_joints; ++i) {
-        tau_d(i) = std::clamp(tau_d(i), -max_torques[i], max_torques[i]);
+        tau_d(i) = std::clamp(tau_d(i), -max_torques_[i], max_torques_[i]);
         command_interfaces_[i].set_value(tau_d(i));
     }
 
@@ -403,7 +440,35 @@ public:
 
   }
 
-  void updateJointStates()
+  Vector7d HybridForceMotionController::calculateHybridTorques(double dt)
+{
+  const Jacobian6x7& J0 = J0_;
+
+  std::array<double, 49> mass_array = franka_robot_model_->getMassMatrix();
+  Eigen::Map<Matrix7d> A(mass_array.data());
+
+  std::array<double, 7> coriolis_array = franka_robot_model_->getCoriolisForceVector();
+  Eigen::Map<Vector7d> coriolis(coriolis_array.data());
+
+  std::array<double, 7> gravity_array = franka_robot_model_->getGravityForceVector();
+  Eigen::Map<Vector7d> gravity(gravity_array.data());
+
+  Matrix6d Lambda0 = computeLambda0(J0, A);
+
+  Vector6d Fm_star = computeFmStar(J0);
+  Vector6d Fs_star = computeFsStar(J0);
+  Vector6d Fa_star = computeFaStar(dt);
+  Vector6d Frs     = computeFrsStar(J0);
+  Vector7d tau_s = computeTauS(A);
+
+  Vector6d force_branch = Vector6d::Zero();
+
+  Vector6d F_task = Lambda0 * (Omega_ * Fm_star + Omega_bar_ * Fs_star + F_rs) + Omega_bar_* Fa_star;
+
+  return J0.transpose() * F_task + tau_s + coriolis + gravity;
+}
+
+  void HybridForceMotionController::updateJointStates()
     {
     constexpr int kPoseOffset = 16, kVelOffset = 23;
     for (int i = 0; i < num_joints; ++i) {
@@ -411,34 +476,34 @@ public:
         dq_(i) = state_interfaces_.at(kVelOffset + i).get_value();
     }
     }
-  void applyVelocityFilter(double alpha)
+  void HybridForceMotionController::applyVelocityFilter(double alpha)
     {
     alpha = std::clamp(alpha, 0.0, 1.0);
     dq_filtered_ = (1.0 - alpha) * dq_filtered_ + alpha * dq_;
     }
 
 // Fetches basic jacobian once per cycle and caches
-  void updateKinematicsCache()
+  void HybridForceMotionController::updateKinematicsCache()
     {
     std::array<double, 42> J0_arr = franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
     J0_ = Eigen::Map<Jacobian6x7>(J0_arr.data());
     }
 
   // computes the normal force : f_n = n^T * F
-  double computeNormalForce() const
+  double HybridForceMotionController::computeNormalForce() const
     {
     Eigen::Vector3d f;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(wrench_mutex_)); f = wrench_filtered_.head<3>(); }
     return surface_normal_.dot(f);
     }
-  double computeNormalVelocity() const
+  double HybridForceMotionController::computeNormalVelocity() const
     {
     Vector6d cart_vel = J0_ * dq_filtered_;
     return surface_normal_.dot(cart_vel.head<3>());
     }
 
 //  Contact detection and updating the contact phase
- void updateContactPhase(double dt)
+ void HybridForceMotionController::updateContactPhase(double dt)
  {
     double threshold, release_ratio, debounce_t, release_t, timeout_t;
     {
@@ -499,7 +564,20 @@ public:
 
 // Selection matrix is not formed as shown in khatib paper rather the free and constrained axes are defined
  }
-  Matrix6d computeOmega() const
+
+ Matrix6d HybridForceMotionController::computeLambda0(
+    const Jacobian6x7& J0,
+    const Matrix7d& A) const
+{
+  Eigen::LDLT<Matrix7d> A_ldlt(A);
+  Matrix6d lambda_inv = J0 * A_ldlt.solve(J0.transpose());
+  lambda_inv += lambda_ * Matrix6d::Identity();
+
+  Eigen::LDLT<Matrix6d> lambda_ldlt(lambda_inv);
+  return lambda_ldlt.solve(Matrix6d::Identity());
+}
+
+  Matrix6d HybridForceMotionController::computeOmega() const
     {
     Matrix6d Omega = Matrix6d::Identity();
     if (phase_ == APPROACHING_SURFACE || phase_ == IN_CONTACT) {
@@ -514,7 +592,7 @@ public:
 // columns. Never uses phi - phi_d directly (not a valid vector subtraction
 // for orientation).
 // ============================================================================
- Vector6d computeOrientationError() const
+ Vector6d HybridForceMotionController::computeOrientationError() const
  {
    auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
    Eigen::Quaterniond q_d = R_d_;
@@ -526,9 +604,20 @@ public:
    return err;
  }
 
+ Vector6d HybridForceMotionController::computeFrsStar(const Jacobian6x7& J0) const
+{
+  double k_vq;
+  {
+    std::lock_guard<std::mutex> lock(params_mutex_);
+    k_vq = k_vq_;
+  }
+
+  const Vector6d x_dot = J0 * dq_filtered_;
+  return k_vq * x_dot;
+}
  // computeFmStar()
  // Eq (31): F_m* = I_m0*ddx_d - kp*(x-x_d) - kv*(xdot-xdot_d). Translational
- Vector6d computeFmStar(const Jacobian6x7& J0) const
+ Vector6d HybridForceMotionController::computeFmStar(const Jacobian6x7& J0) const
     {
     auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
     Vector6d cart_vel = J0 * dq_filtered_;
@@ -547,15 +636,15 @@ public:
     return Fm;
     }
 // cartesian velocity damping during approach phase using Fs_star
- Vector6d computeFsStar(const Jacobian6x7& J0) const
+ Vector6d HybridForceMotionController::computeFsStar(const Jacobian6x7& J0) const
     {
-    Vector6d cart_vel = J0 * dq_filtered_;
+    Vector6d cart_vel = J0 * dq_filtered_;                      // x_dot
     Matrix6d kvf;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); kvf = k_v_force_; }
     return -kvf * cart_vel;
     }
 // PI force-error control using Fa_star
- Vector6d computeFaStar(double dt)
+ Vector6d HybridForceMotionController::computeFaStar(double dt)
     {
     Vector6d wrench;
     { std::lock_guard<std::mutex> lock(wrench_mutex_); wrench = wrench_filtered_; }
@@ -563,7 +652,6 @@ public:
 
     Vector6d error = f_d - wrench;
     error.head<3>() = error.head<3>().cwiseMax(-max_force_error_).cwiseMin(max_force_error_);
-
     error.tail<3>() = error.tail<3>().cwiseMax(-max_torque_error_).cwiseMin(max_torque_error_);
 
     Matrix6d kfp, kfi;
@@ -578,16 +666,62 @@ public:
     }
  // ============================================================================
 // computeTauS()
-// Eq (64): Gamma_s = -k_vq*A(q)*qdot — A-weighted raw joint damping, the
-// free 7th-DOF budget (Franka redundancy). Must be A-weighted, not
-// naively weighted, or the Eq (65-66) cancellation with F_rs fails.
+// Eq (64): TauS = -k_vq*A(q)*qdot — A-weighted raw joint damping, the
 // ============================================================================
- Vector7d computeTauS(const Matrix7d& A) const
+ Vector7d HybridForceMotionController::computeTauS(const Matrix7d& A) const
     {
     double k_vq;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); k_vq = k_vq_; }
     return -k_vq * A * dq_filtered_;
     }
+
+bool fillDiag6(const std::vector<double>& vec, Eigen::Matrix<double, 6, 6>& mat, const std::string& name, rclcpp::Logger logger)
+{
+    if (vec.size() != 6) {
+        RCLCPP_FATAL(logger, "Parameter '%s' must have exactly 6 elements.", name.c_str());
+        return false;
     }
-}  // namespace my_namespace
-#endif  // MY_CUSTOM_CONTROLLER_HPP_
+    mat = Eigen::Matrix<double, 6, 6>::Zero();
+    for (size_t i = 0; i < 6; ++i) {
+        mat(i, i) = vec[i];
+    }
+    return true;
+}
+
+bool diagNonNegative(const Eigen::Matrix<double, 6, 6>& mat)
+{
+    for (int i = 0; i < 6; ++i) {
+        if (mat(i, i) < 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool HybridForceMotionController::allFinite(const Vector7d& v)
+{
+  return v.allFinite();
+}
+
+bool HybridForceMotionController::allFinite6(const Vector6d& v)
+{
+  return v.allFinite();
+}
+
+Vector7d HybridForceMotionController::saturateTorqueRate(
+    const Vector7d& tau_target,
+    const Vector7d& tau_prev,
+    double delta_tau_max)
+{
+  Vector7d out;
+  for (int i = 0; i < num_joints; ++i) {
+    const double diff = tau_target(i) - tau_prev(i);
+    out(i) = tau_prev(i) + std::clamp(diff, -delta_tau_max, delta_tau_max);
+  }
+  return out;
+}
+} //namespace iitgn_controllers
+
+PLUGINLIB_EXPORT_CLASS(
+    iitgn_controllers::HybridForceMotionController,
+    controller_interface::ControllerInterface)

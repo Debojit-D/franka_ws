@@ -46,4 +46,11 @@
       Move to start controller that moves the robot to a predefined start position.
     </description>
   </class>
+  <class name="iitgn_controllers/HybridForceMotionController"
+       type="iitgn_controllers::HybridForceMotionController"
+       base_class_type="controller_interface::ControllerInterface">
+  <description>
+    Hybrid force-motion controller for Franka robot.
+  </description>
+</class>
 </library>

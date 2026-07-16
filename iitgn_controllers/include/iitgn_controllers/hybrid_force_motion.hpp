@@ -75,9 +75,11 @@ private:
   Vector6d computeFmStar(const Jacobian6x7& J0) const;
   // Eq (48)-style pre-contact damping force
   Vector6d computeFsStar(const Jacobian6x7& J0) const;
-  // Eq (46b) PI active force control (mutates force_error_integral_, so non-const)
+  // Eq (46b) PI active force control (mutates error_integral_, so non-const)
   Vector6d computeFaStar(double dt);
   // Eq (64) A-weighted null-space joint damping (Gamma_s)
+  Vector6d computeFrsStar(const Jacobian6x7& J0) const;
+  // Eq (66)-style task-space compensation term: F_rs = k_vq * x_dot
   Vector7d computeTauS(const Matrix7d& A) const;
 
   // -----------------------------------------------------------------
@@ -210,7 +212,7 @@ private:
   Vector7d tau_last_safe_ = Vector7d::Zero();  // fallback for the non-finite-output safety gate
 
   // Force control state
-  Vector6d force_error_integral_ = Vector6d::Zero();  // Eq (46b) PI integral state
+  Vector6d error_integral_ = Vector6d::Zero();  // Eq (46b) PI integral state
 
   // Contact-phase state machine
   ContactPhase phase_ = FREE_MOTION;

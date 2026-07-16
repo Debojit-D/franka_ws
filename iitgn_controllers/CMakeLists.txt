@@ -36,6 +36,7 @@ add_library(${PROJECT_NAME} SHARED
   src/gripper_topic_controller.cpp
   src/move_to_start_controller.cpp
   src/motion_generator.cpp
+  src/hybrid_force_motion.cpp
 )
 
 target_include_directories(${PROJECT_NAME}
