@@ -285,9 +285,10 @@ void HybridForceMotionController::configCallback(
         franka_semantic_components::FrankaRobotModel(
             arm_id_ + "/" + k_robot_model_interface_name,
             arm_id_ + "/" + k_robot_state_interface_name));
-    franka_robot_state_ = std::make_unique<franka_semantic_components::FrankaRobotState>(
-        franka_semantic_components::FrankaRobotState(arm_id_ + "/" + k_robot_state_interface_name));
-
+    franka_robot_state_ =
+    std::make_unique<franka_semantic_components::FrankaRobotState>(
+        arm_id_ + "/" + k_robot_state_interface_name,
+        "robot_description");
     // --- [ ROS Subscribers and Handlers ] ---
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile();
     
@@ -379,7 +380,7 @@ void HybridForceMotionController::configCallback(
 
   void HybridForceMotionController::updateExternalWrench()
 {
-  const franka::RobotState state = franka_robot_state_->getRobotState();
+  const franka::RobotState state = franka_robot_state_->get_robot_state();
 
   Vector6d raw;
   raw(0) = state.O_F_ext_hat_K[0];

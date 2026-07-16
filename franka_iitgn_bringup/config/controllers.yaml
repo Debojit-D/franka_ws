@@ -55,6 +55,9 @@
       move_to_start_example_controller:
         type: franka_example_controllers/MoveToStartExampleController
 
+      hybrid_force_motion:
+        type: iitgn_controllers/HybridForceMotionController
+
       # ---------------------------
       # Broadcasters
       # ---------------------------
@@ -280,3 +283,39 @@
       motion_frequency: 0.2
 
       command_topic: "/joint_position_command"
+
+# HYBRID CONTROLLER
+/**:
+  hybrid_force_motion:
+    ros__parameters:
+      arm_id: "fr3"
+
+      command_topic: "/hybrid_command"
+      config_topic: "/hybrid_command_config"
+
+      k_p_motion: 15.0
+      k_v_motion: 25.0
+      k_v_force: 8.0
+      k_fp: 0.8
+      k_fi: 0.05
+
+      lambda: 5.0
+
+      contact_threshold: 0.5
+      contact_release_ratio: 0.3
+      contact_debounce_time: 0.03
+      release_debounce_time: 0.03
+
+      approach_timeout: 5.0
+
+      delta_tau_max: 1.0
+      velocity_filter_alpha: 0.1
+      wrench_filter_alpha: 0.2
+
+      k_vq: 0.2
+      max_force_error: 20.0
+
+      surface_normal: [0.0, 0.0, 1.0]
+
+      workspace_min: [-0.75, -0.75, 0.02]
+      workspace_max: [0.75, 0.75, 1.20]
