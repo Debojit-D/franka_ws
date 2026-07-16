@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <controller_interface/controller_interface.hpp>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
 
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_lifecycle/node_interfaces/lifecycle_node_interface.hpp>
@@ -26,22 +27,22 @@ using CallbackReturn =
     rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
 /**
- * SpringController
+ * SpringController — Cartesian Impedance Controller for Franka FR3.
  *
- * Drop-in complement to ImpedanceController, operating in Cartesian space.
+ * KEY FEATURES:
  *
- * The same Python pick-and-place scripts that publish Float64MultiArray joint
- * velocities to the joint_velocity_controller topic are received here.
- * They are mapped through the Jacobian to update a desired Cartesian pose,
- * and a full 6-DOF impedance law generates joint torques:
+ * 1. Runtime parameter updates — no rebuild, no restart needed.
+ *    Use:  ros2 param set /NS_1/spring_controller cartesian_stiffness "[200,200,200,20,20,20]"
+ *    All tunable gains take effect immediately via ROS2 parameter callback.
  *
- *   F   = K_cart * Δx  -  D_cart * ẋ
- *   τ   = Jᵀ*F  +  τ_coriolis  +  τ_nullspace
+ * 2. Clean stop behaviour — no residual drift after zero velocity commands.
+ *    When zero velocity is received or timeout occurs, both position_d_ and
+ *    position_d_target_ are snapped to the actual current EE position.
+ *    This makes cartesian_error = 0 instantly → no residual spring force.
  *
- * Modes (same as ImpedanceController):
- *   position_impedance   — hold desired Cartesian pose
- *   trajectory_impedance — smooth min-jerk move to target
- *   compliant_motion     — low stiffness, backdriveable
+ * 3. Smooth continuous integration — dq_cmd integrated every 1kHz cycle.
+ *    5 × (v × 1ms) == 1 × (v × 5ms), so total displacement is identical
+ *    to 200Hz integration but motion is continuous instead of step-wise.
  */
 class SpringController : public controller_interface::ControllerInterface {
  public:
@@ -73,19 +74,10 @@ class SpringController : public controller_interface::ControllerInterface {
   // ---- Constants -----------------------------------------------------------
   static constexpr int num_joints = 7;
 
-  // ---- Safety limits (FR3) -------------------------------------------------
   static constexpr std::array<double, num_joints> max_torques = {
       87.0, 87.0, 87.0, 87.0, 12.0, 12.0, 12.0};
 
-  /// FR3 max reach — used for workspace limit check
   static constexpr double k_workspace_limit_{0.855};
-
-  /// Max torque change per control cycle [Nm]
-  static constexpr double k_delta_tau_max_{1.0};
-
-  // ---- Robot params --------------------------------------------------------
-  std::string arm_id_;
-  std::string robot_description_;
 
   const std::string k_robot_state_interface_name{"robot_state"};
   const std::string k_robot_model_interface_name{"robot_model"};
@@ -94,11 +86,38 @@ class SpringController : public controller_interface::ControllerInterface {
   std::unique_ptr<franka_semantic_components::FrankaCartesianPoseInterface> franka_cartesian_pose_;
   std::unique_ptr<franka_semantic_components::FrankaRobotModel>             franka_robot_model_;
 
-  // ---- Impedance gains -----------------------------------------------------
+  // ---- Robot config (structural — not runtime-changeable) ------------------
+  std::string arm_id_;
+  std::string command_topic_;
+  std::string cmd_topic_;
+
+  // ---- Impedance gains (runtime-tunable via ros2 param set) ----------------
+  // Protected by params_mutex_ during concurrent read (RT) / write (callback).
   Matrix6d cartesian_stiffness_{Matrix6d::Zero()};
   Matrix6d cartesian_damping_{Matrix6d::Zero()};
   double   nullspace_stiffness_{0.5};
   Vector7d q_d_nullspace_{Vector7d::Zero()};
+
+  // ---- Other tunable parameters (runtime-tunable) --------------------------
+  double         k_delta_tau_max_{1.0};
+  double         cmd_timeout_sec_{0.025};
+  double         compliance_factor_{0.5};
+  double         trajectory_duration_{5.0};
+  double         filter_gain_{0.3};
+  double         velocity_filter_alpha_{0.3};
+  ControllerMode impedance_mode_{POSITION_IMPEDANCE};
+
+  // ---- Parameter update mechanism ------------------------------------------
+  // Protects all tunable gain members above during concurrent access between
+  // the RT update() thread and the parameter callback service thread.
+  // Critical section is ~1 microsecond (copying ~100 bytes), so impact on
+  // the 1kHz RT loop is negligible.
+  std::mutex params_mutex_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr parameter_callback_handle_;
+
+  // Called by ROS2 whenever ros2 param set is used. Updates gains immediately.
+  rcl_interfaces::msg::SetParametersResult parametersCallback(
+      const std::vector<rclcpp::Parameter>& parameters);
 
   // ---- Joint-space state ---------------------------------------------------
   Vector7d q_;
@@ -108,48 +127,43 @@ class SpringController : public controller_interface::ControllerInterface {
   Vector7d tau_J_d_{Vector7d::Zero()};
 
   // ---- Desired Cartesian pose ----------------------------------------------
+  // position_d_ / orientation_d_:
+  //   Filtered desired pose driving the impedance law each cycle.
+  //   When zero velocity or timeout detected, BOTH this AND position_d_target_
+  //   are snapped to actual current EE position → cartesian_error = 0 → clean stop.
+  //
+  // position_d_target_ / orientation_d_target_:
+  //   Raw integrated target. Moves continuously as dq_cmd is integrated.
   Eigen::Vector3d    position_d_;
   Eigen::Quaterniond orientation_d_;
   Eigen::Vector3d    position_d_target_;
   Eigen::Quaterniond orientation_d_target_;
+
   Eigen::Vector3d    initial_position_;
   Eigen::Quaterniond initial_orientation_;
   Eigen::Vector3d    trajectory_start_position_;
   Eigen::Quaterniond trajectory_start_orientation_;
-
-  // ---- External command state ----------------------------------------------
   Eigen::Vector3d    external_position_target_;
   Eigen::Quaterniond external_orientation_target_;
 
-  /// Joint velocity commands from Python scripts [rad/s]
-  Vector7d dq_cmd_{Vector7d::Zero()};
+  // ---- Velocity command (written by callback, read by RT loop) -------------
+  Vector7d     dq_cmd_{Vector7d::Zero()};
+  rclcpp::Time last_cmd_time_;
 
-  bool new_command_received_{false};
-  bool external_command_active_{false};
-  bool velocity_only_streaming_{false};
-
+  // ---- Command state -------------------------------------------------------
+  bool   new_command_received_{false};
+  bool   external_command_active_{false};
+  bool   velocity_only_streaming_{false};
   double external_trajectory_time_{0.0};
 
-  // ---- Mode + timing -------------------------------------------------------
-  ControllerMode impedance_mode_{POSITION_IMPEDANCE};
-
-  double compliance_factor_{0.5};
-  double trajectory_duration_{5.0};
+  // ---- Timing --------------------------------------------------------------
   double elapsed_time_{0.0};
   double elapsed_time_step_{0.0};
   double initial_robot_time_{0.0};
   double robot_time_{0.0};
 
-  // ---- Filters -------------------------------------------------------------
-  double filter_gain_{0.005};
-  double velocity_filter_alpha_{0.1};
-
   // ---- Init flag -----------------------------------------------------------
   bool initialization_flag_{true};
-
-  // ---- Topics --------------------------------------------------------------
-  std::string command_topic_{"/spring_command"};
-  std::string cmd_topic_{"/NS_1/joint_velocity_controller/commands"};
 
   // ---- Subscribers ---------------------------------------------------------
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr       command_subscriber_;
@@ -157,19 +171,18 @@ class SpringController : public controller_interface::ControllerInterface {
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr                 impedance_config_subscriber_;
   rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr      vel_cmd_subscriber_;
 
-  /// Protects dq_cmd_ and command flags across subscriber and RT threads
+  // Protects dq_cmd_, last_cmd_time_, and command state flags across threads.
   std::mutex command_mutex_;
 
   // ---- Methods -------------------------------------------------------------
-  void updateJointStates();
-  void calculateDesiredCartesianTrajectory();
+  void     updateJointStates();
+  void     calculateDesiredCartesianTrajectory(const rclcpp::Time& time);
   Vector7d calculateCartesianImpedanceTorques();
-  void processExternalCommand();
-  void applyVelocityFilter(double alpha);
-  bool validateCartesianLimits(const Eigen::Vector3d& position) const;
-  Vector7d saturateTorqueRate(const Vector7d& tau_d_calculated, const Vector7d& tau_J_d);
+  void     processExternalCommand();
+  void     applyVelocityFilter(double alpha);
+  bool     validateCartesianLimits(const Eigen::Vector3d& position) const;
+  Vector7d saturateTorqueRate(const Vector7d& tau_d_calculated, const Vector7d& tau_J_d, double delta_tau_max);
 
-  // ---- Callbacks -----------------------------------------------------------
   void commandCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg);
   void jointCommandCallback(const sensor_msgs::msg::JointState::SharedPtr msg);
   void cartesianVelCmdCallback(const std_msgs::msg::Float64MultiArray::SharedPtr msg);
