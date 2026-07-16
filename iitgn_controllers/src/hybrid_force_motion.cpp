@@ -36,7 +36,7 @@ void HybridForceMotionController::commandCallback(
   }
 
   p = p.cwiseMax(workspace_min_).cwiseMin(workspace_max_);
-  p_d_ = p;
+  { std::lock_guard<std::mutex> lock(setpoint_mutex_); p_d_ = p; }
 
   Eigen::Quaterniond q(
       msg->pose.orientation.w,
@@ -49,7 +49,7 @@ void HybridForceMotionController::commandCallback(
   }
 
   q.normalize();
-  R_d_ = q;
+  { std::lock_guard<std::mutex> lock(setpoint_mutex_); R_d_ = q; }
 }
 
 void HybridForceMotionController::configCallback(
@@ -61,28 +61,49 @@ void HybridForceMotionController::configCallback(
 
   const std::string& cmd = msg->data;
 
-  if (cmd == "approach") {
-    if (phase_ == FREE_MOTION) {
-      phase_ = APPROACHING_SURFACE;
-      approach_elapsed_ = 0.0;
-      contact_debounce_elapsed_ = 0.0;
-    }
+  if (cmd == "approach" || cmd == "mode:approach") {
+    phase_ = APPROACHING_SURFACE;
+    approach_elapsed_ = 0.0;
+    contact_debounce_elapsed_ = 0.0;
+    release_debounce_elapsed_ = 0.0;
+    force_error_integral_.setZero();
+    RCLCPP_INFO(get_node()->get_logger(), "Hybrid mode command: APPROACHING_SURFACE");
     return;
   }
 
-  if (cmd == "retract") {
+  if (cmd == "retract" || cmd == "free" || cmd == "mode:free") {
     phase_ = FREE_MOTION;
     approach_elapsed_ = 0.0;
     contact_debounce_elapsed_ = 0.0;
     release_debounce_elapsed_ = 0.0;
     force_error_integral_.setZero();
+    RCLCPP_INFO(get_node()->get_logger(), "Hybrid mode command: FREE_MOTION");
+    return;
+  }
+
+  if (cmd == "contact" || cmd == "in_contact" || cmd == "mode:contact") {
+    phase_ = IN_CONTACT;
+    approach_elapsed_ = 0.0;
+    contact_debounce_elapsed_ = 0.0;
+    release_debounce_elapsed_ = 0.0;
+    force_error_integral_.setZero();
+    RCLCPP_WARN(get_node()->get_logger(),
+                "Hybrid mode command forced IN_CONTACT. Use only after physical contact is established.");
     return;
   }
 
   if (cmd.rfind("force_z:", 0) == 0) {
-    f_d_(2) = std::stod(cmd.substr(8));
+    try {
+      const double fz = std::stod(cmd.substr(8));
+      { std::lock_guard<std::mutex> lock(setpoint_mutex_); f_d_(2) = fz; }
+      RCLCPP_INFO(get_node()->get_logger(), "Hybrid force command: f_d_z=%.3f", fz);
+    } catch (const std::exception& e) {
+      RCLCPP_WARN(get_node()->get_logger(), "Invalid force_z command '%s': %s", cmd.c_str(), e.what());
+    }
     return;
   }
+
+  RCLCPP_WARN(get_node()->get_logger(), "Unknown hybrid config command: '%s'", cmd.c_str());
 }
 
   // ---------------------------------------------------------
@@ -329,7 +350,7 @@ void HybridForceMotionController::configCallback(
     dq_filtered_.setZero();          // joint velocity EWMA filter state
 
     // --- Force control ---
-    error_integral_.setZero(); // PI integral state (computeFaStar()) — must not carry over between activations
+    force_error_integral_.setZero(); // PI integral state (computeFaStar()) — must not carry over between activations
 
     // --- Contact-phase state machine (two-state: APPROACHING_SURFACE / IN_CONTACT) ---
     phase_ = FREE_MOTION;
@@ -401,10 +422,13 @@ void HybridForceMotionController::configCallback(
 
     if (initialization_flag_) {
         auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
-        p_d_ = pos;                                                     // desired position -- on initialization make orientaion and position equal to current position and ori to avoid huge error on start
-        R_d_ = ori;                                                     // desired orientation
-        dp_d_.setZero();                                                // desired linear velocity -- initially zero
-        ddp_d_.setZero();                                               // desired accn -- zero
+        {
+          std::lock_guard<std::mutex> lock(setpoint_mutex_);
+          p_d_ = pos; 
+          R_d_ = ori; 
+          dp_d_.setZero(); 
+          ddp_d_.setZero();
+        }
         initialization_flag_ = false;
     }
 
@@ -458,15 +482,17 @@ void HybridForceMotionController::configCallback(
   Vector6d Fm_star = computeFmStar(J0);
   Vector6d Fs_star = computeFsStar(J0);
   Vector6d Fa_star = computeFaStar(dt);
-  Vector6d Frs     = computeFrsStar(J0);
+  Vector6d Frs_star = computeFrsStar(J0);
   Vector7d tau_s = computeTauS(A);
 
   Vector6d force_branch = Vector6d::Zero();
+  Vector6d active_force_branch = Vector6d::Zero();
 
-  Vector6d F_task = Lambda0 * (Omega_ * Fm_star + Omega_bar_ * Fs_star + F_rs) + Omega_bar_* Fa_star;
+  Vector6d F_task =
+      Lambda0 * (Omega_ * Fm_star + Omega_bar_ * Fs_star + Frs_star) + Omega_bar_ * Fa_star;
 
-  return J0.transpose() * F_task + tau_s + coriolis + gravity;
-}
+    return J0.transpose() * F_task + tau_s + coriolis + gravity;
+  }
 
   void HybridForceMotionController::updateJointStates()
     {
@@ -515,49 +541,61 @@ void HybridForceMotionController::configCallback(
         timeout_t = approach_timeout_;
     }
 
-    const double f_n = computeNormalForce();
-    const double v_n = computeNormalVelocity();
-    const bool force_says_contact = std::abs(f_n) > threshold && v_n < 0.0;
-    const bool force_says_release = std::abs(f_n) < release_ratio * threshold;
+	    const double f_n = computeNormalForce();
+	    const bool force_says_contact = std::abs(f_n) >= threshold;
+	    const bool force_says_release = std::abs(f_n) <= release_ratio * threshold;
 
     switch (phase_) {
-        case FREE_MOTION:
-            approach_elapsed_ = 0.0;
-            contact_debounce_elapsed_ = 0.0;
+	        case FREE_MOTION:
+	            approach_elapsed_ = 0.0;
+	            contact_debounce_elapsed_ = 0.0;
+	            release_debounce_elapsed_ = 0.0;
 
-            break;
+	            break;
 
-        case APPROACHING_SURFACE:
-            f_d_.setZero();                     //No desired force before contact
-            approach_elapsed_ += dt;
-            if (force_says_contact) {
-                contact_debounce_elapsed_ += dt;
-                if (contact_debounce_elapsed_ >= debounce_t) {
-                phase_ = IN_CONTACT;
-                error_integral_.setZero();   // fresh integral state entering contact
-                }
-            } else {
-                contact_debounce_elapsed_ = 0.0;
-            }
-            if (approach_elapsed_ > timeout_t) {
-                RCLCPP_WARN(get_node()->get_logger(),
-                            "HybridForceMotionController: approach timed out after %.2f s, aborting to FREE_MOTION.",
-                            approach_elapsed_);
-                phase_ = FREE_MOTION;
-                approach_elapsed_ = 0.0;
-            }
-            break;
+	        case APPROACHING_SURFACE:
+	            approach_elapsed_ += dt;
+	            if (force_says_contact) {
+	                contact_debounce_elapsed_ += dt;
+	                if (contact_debounce_elapsed_ >= debounce_t) {
+	                phase_ = IN_CONTACT;
+	                approach_elapsed_ = 0.0;
+	                release_debounce_elapsed_ = 0.0;
+	                force_error_integral_.setZero();   // fresh integral state entering contact
+	                RCLCPP_INFO(get_node()->get_logger(),
+	                            "Hybrid contact detected: |f_n|=%.3f >= %.3f, switching to IN_CONTACT.",
+	                            std::abs(f_n), threshold);
+	                }
+	            } else {
+	                contact_debounce_elapsed_ = 0.0;
+	            }
+	            if (timeout_t > 0.0 && approach_elapsed_ > timeout_t) {
+	                RCLCPP_WARN(get_node()->get_logger(),
+	                            "HybridForceMotionController: approach timed out after %.2f s, aborting to FREE_MOTION.",
+	                            approach_elapsed_);
+	                phase_ = FREE_MOTION;
+	                approach_elapsed_ = 0.0;
+	                contact_debounce_elapsed_ = 0.0;
+	                release_debounce_elapsed_ = 0.0;
+	            }
+	            break;
 
-        case IN_CONTACT:
-            if (force_says_release) {
-                release_debounce_elapsed_ += dt;
-                if (release_debounce_elapsed_ >= release_t) {
-                phase_ = APPROACHING_SURFACE;
-                release_debounce_elapsed_ = 0.0;
-                }
-            } else {
-                release_debounce_elapsed_ = 0.0;
-            }
+	        case IN_CONTACT:
+	            if (force_says_release) {
+	                release_debounce_elapsed_ += dt;
+	                if (release_debounce_elapsed_ >= release_t) {
+	                phase_ = APPROACHING_SURFACE;
+	                approach_elapsed_ = 0.0;
+	                contact_debounce_elapsed_ = 0.0;
+	                release_debounce_elapsed_ = 0.0;
+	                force_error_integral_.setZero();
+	                RCLCPP_WARN(get_node()->get_logger(),
+	                            "Hybrid contact released: |f_n|=%.3f <= %.3f, switching to APPROACHING_SURFACE.",
+	                            std::abs(f_n), release_ratio * threshold);
+	                }
+	            } else {
+	                release_debounce_elapsed_ = 0.0;
+	            }
             break;
 
     }
@@ -595,7 +633,8 @@ void HybridForceMotionController::configCallback(
  Vector6d HybridForceMotionController::computeOrientationError() const
  {
    auto [ori, pos] = franka_cartesian_pose_->getCurrentOrientationAndTranslation();
-   Eigen::Quaterniond q_d = R_d_;
+   Eigen::Quaterniond q_d;
+   { std::lock_guard<std::mutex> lock(setpoint_mutex_); q_d = R_d_; }
    if (ori.coeffs().dot(q_d.coeffs()) < 0.0) q_d.coeffs() = -q_d.coeffs();
    Eigen::Matrix3d R = ori.toRotationMatrix();
    Eigen::Matrix3d Rd = q_d.toRotationMatrix();
@@ -626,9 +665,11 @@ void HybridForceMotionController::configCallback(
 
     Matrix6d kp, kv;
     { std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(params_mutex_)); kp = k_p_motion_; kv = k_v_motion_; }
-
+    Eigen::Vector3d p_d_local, dp_d_local, ddp_d_local;
+    { std::lock_guard<std::mutex> lock(setpoint_mutex_); p_d_local = p_d_; dp_d_local = dp_d_; ddp_d_local = ddp_d_; }
+    
     Vector6d Fm = Vector6d::Zero();
-    Fm.head<3>() = -kv.block<3,3>(0,0) * (dp - dp_d_) - kp.block<3,3>(0,0) * (pos - p_d_) + ddp_d_;
+    Fm.head<3>() = -kv.block<3,3>(0,0) * (dp - dp_d_local) - kp.block<3,3>(0,0) * (pos - p_d_local) + ddp_d_local;
 
     // tau_m_star = w_dot + kp_tau*del_phi - kv_tau*(w - w_d)
     Vector6d err = computeOrientationError();
@@ -648,7 +689,8 @@ void HybridForceMotionController::configCallback(
     {
     Vector6d wrench;
     { std::lock_guard<std::mutex> lock(wrench_mutex_); wrench = wrench_filtered_; }
-    Vector6d f_d = f_d_;
+    Vector6d f_d;
+    { std::lock_guard<std::mutex> lock(setpoint_mutex_); f_d = f_d_; }
 
     Vector6d error = f_d - wrench;
     error.head<3>() = error.head<3>().cwiseMax(-max_force_error_).cwiseMin(max_force_error_);
@@ -657,12 +699,18 @@ void HybridForceMotionController::configCallback(
     Matrix6d kfp, kfi;
     { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
 
-        error_integral_ += error * dt;
-        error_integral.head<3>() = error_integral.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
-        error_integral.tail<3>() = error_integral.tail<3>().cwiseMax(-max_torque_I_error_).cwiseMin(max_torque_I_error_);
-    
+	        if (phase_ == IN_CONTACT) {
+	            force_error_integral_ += error * dt;
+	            force_error_integral_.head<3>() =
+	                force_error_integral_.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
+	            force_error_integral_.tail<3>() =
+	                force_error_integral_.tail<3>().cwiseMax(-max_torque_I_error_).cwiseMin(max_torque_I_error_);
+	        } else {
+	            force_error_integral_.setZero();
+	        }
+	    
 
-    return kfp * error + kfi * error_integral_;
+	    return kfp * error + kfi * force_error_integral_;
     }
  // ============================================================================
 // computeTauS()
@@ -675,7 +723,11 @@ void HybridForceMotionController::configCallback(
     return -k_vq * A * dq_filtered_;
     }
 
-bool fillDiag6(const std::vector<double>& vec, Eigen::Matrix<double, 6, 6>& mat, const std::string& name, rclcpp::Logger logger)
+bool HybridForceMotionController::fillDiag6(
+    const std::vector<double>& vec,
+    Eigen::Matrix<double, 6, 6>& mat,
+    const std::string& name,
+    const rclcpp::Logger& logger)
 {
     if (vec.size() != 6) {
         RCLCPP_FATAL(logger, "Parameter '%s' must have exactly 6 elements.", name.c_str());
@@ -688,7 +740,7 @@ bool fillDiag6(const std::vector<double>& vec, Eigen::Matrix<double, 6, 6>& mat,
     return true;
 }
 
-bool diagNonNegative(const Eigen::Matrix<double, 6, 6>& mat)
+bool HybridForceMotionController::diagNonNegative(const Eigen::Matrix<double, 6, 6>& mat)
 {
     for (int i = 0; i < 6; ++i) {
         if (mat(i, i) < 0.0) {
@@ -706,6 +758,88 @@ bool HybridForceMotionController::allFinite(const Vector7d& v)
 bool HybridForceMotionController::allFinite6(const Vector6d& v)
 {
   return v.allFinite();
+}
+
+rcl_interfaces::msg::SetParametersResult HybridForceMotionController::parametersCallback(
+    const std::vector<rclcpp::Parameter>& parameters)
+{
+  rcl_interfaces::msg::SetParametersResult result;
+  result.successful = true;
+
+  std::lock_guard<std::mutex> lock(params_mutex_);
+  const auto logger = get_node()->get_logger();
+
+  for (const auto& parameter : parameters) {
+    const std::string& name = parameter.get_name();
+
+    if (name == "k_p_motion" || name == "k_v_motion" || name == "k_v_force" ||
+        name == "k_fp" || name == "k_fi") {
+      Matrix6d gains;
+      if (!fillDiag6(parameter.as_double_array(), gains, name, logger) || !diagNonNegative(gains)) {
+        result.successful = false;
+        result.reason = name + " must be a 6-element non-negative diagonal.";
+        return result;
+      }
+
+      if (name == "k_p_motion") {
+        k_p_motion_ = gains;
+      } else if (name == "k_v_motion") {
+        k_v_motion_ = gains;
+      } else if (name == "k_v_force") {
+        k_v_force_ = gains;
+      } else if (name == "k_fp") {
+        k_fp_ = gains;
+      } else {
+        k_fi_ = gains;
+      }
+    } else if (name == "lambda") {
+      const double value = parameter.as_double();
+      if (value < 0.0) {
+        result.successful = false;
+        result.reason = "lambda must be non-negative.";
+        return result;
+      }
+      lambda_ = value;
+    } else if (name == "contact_threshold") {
+      const double value = parameter.as_double();
+      if (value <= 0.0) {
+        result.successful = false;
+        result.reason = "contact_threshold must be positive.";
+        return result;
+      }
+      contact_threshold_ = value;
+    } else if (name == "contact_release_ratio") {
+      const double value = parameter.as_double();
+      if (value < 0.0 || value >= 1.0) {
+        result.successful = false;
+        result.reason = "contact_release_ratio must be in [0, 1).";
+        return result;
+      }
+      contact_release_ratio_ = value;
+    } else if (name == "contact_debounce_time") {
+      contact_debounce_time_ = std::max(0.0, parameter.as_double());
+    } else if (name == "release_debounce_time") {
+      release_debounce_time_ = std::max(0.0, parameter.as_double());
+    } else if (name == "approach_timeout") {
+      approach_timeout_ = std::max(0.0, parameter.as_double());
+    } else if (name == "delta_tau_max") {
+      k_delta_tau_max_ = std::max(1e-6, parameter.as_double());
+    } else if (name == "velocity_filter_alpha") {
+      velocity_filter_alpha_ = std::clamp(parameter.as_double(), 0.0, 1.0);
+    } else if (name == "wrench_filter_alpha") {
+      wrench_filter_alpha_ = std::clamp(parameter.as_double(), 0.0, 1.0);
+    } else if (name == "k_vq") {
+      const double value = parameter.as_double();
+      if (value < 0.0) {
+        result.successful = false;
+        result.reason = "k_vq must be non-negative.";
+        return result;
+      }
+      k_vq_ = value;
+    }
+  }
+
+  return result;
 }
 
 Vector7d HybridForceMotionController::saturateTorqueRate(
