@@ -113,18 +113,12 @@ class HybridModeCommander(Node):
         elif self.phase == Phase.HOLD_FORCE:
             self.publish_pose(self.start)
             if t >= self.force_hold_time:
-                self.transition(Phase.RETRACT)
-
-        elif self.phase == Phase.RETRACT:
-            if not self.sent_retract_command:
-                self.publish_config("retract")
-                self.sent_retract_command = True
-            self.publish_pose(self.start)
-            if t >= self.retract_time:
                 self.transition(Phase.DONE)
 
+    
         elif self.phase == Phase.DONE:
-            self.publish_pose(self.start)
+            self.get_logger().info("Task completed.")
+            self.destroy_timer(self.timer)
 
 
 def main():
