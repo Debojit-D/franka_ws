@@ -1,5 +1,6 @@
 #include <iitgn_controllers/hybrid_force_motion.hpp>
 #include <iitgn_controllers/robot_utils.hpp>
+#include "franka_msgs/msg/franka_robot_state.hpp"
 
 #include <pluginlib/class_list_macros.hpp>
 
@@ -380,15 +381,18 @@ void HybridForceMotionController::configCallback(
 
   void HybridForceMotionController::updateExternalWrench()
 {
-  const franka::RobotState state = franka_robot_state_->get_robot_state();
+  franka_msgs::msg::FrankaRobotState robot_state_msg;
+  if (!franka_robot_state_->get_values_as_message(robot_state_msg)) {
+    return;  // interfaces not ready yet this cycle, keep last filtered value
+  }
 
   Vector6d raw;
-  raw(0) = state.O_F_ext_hat_K[0];
-  raw(1) = state.O_F_ext_hat_K[1];
-  raw(2) = state.O_F_ext_hat_K[2];
-  raw(3) = state.O_F_ext_hat_K[3];
-  raw(4) = state.O_F_ext_hat_K[4];
-  raw(5) = state.O_F_ext_hat_K[5];
+  raw(0) = robot_state_msg.o_f_ext_hat_k.wrench.force.x;
+  raw(1) = robot_state_msg.o_f_ext_hat_k.wrench.force.y;
+  raw(2) = robot_state_msg.o_f_ext_hat_k.wrench.force.z;
+  raw(3) = robot_state_msg.o_f_ext_hat_k.wrench.torque.x;
+  raw(4) = robot_state_msg.o_f_ext_hat_k.wrench.torque.y;
+  raw(5) = robot_state_msg.o_f_ext_hat_k.wrench.torque.z;
 
   double alpha;
   { std::lock_guard<std::mutex> lock(params_mutex_); alpha = wrench_filter_alpha_; }
@@ -397,7 +401,7 @@ void HybridForceMotionController::configCallback(
   if (allFinite6(raw)) {
     wrench_meas_ = raw;
     if (!wrench_received_once_) {
-      wrench_filtered_ = raw;   // snap on first sample, avoid ramp-up from zero
+      wrench_filtered_ = raw;
     } else {
       wrench_filtered_ = (1.0 - alpha) * wrench_filtered_ + alpha * raw;
     }
