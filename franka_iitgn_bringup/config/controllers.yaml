@@ -4,6 +4,8 @@
 # ============================================================
 # Controller manager + controller type registrations
 # ============================================================
+#cp ~/Debojit_WS/franka_ros2_ws/src/franka_ws/franka_iitgn_bringup/config/controllers.yaml \
+#   ~/Debojit_WS/franka_ros2_ws/install/franka_iitgn_bringup/share/franka_iitgn_bringup/config/controllers.yaml
 /**:
   controller_manager:
     ros__parameters:
@@ -258,7 +260,6 @@
       epsilon_inner: 0.03
       epsilon_outer: 0.03
 
-
 /**:
   move_to_start_controller:
     ros__parameters:
@@ -288,46 +289,79 @@
 
 # ============================================================
 # Spring controller (Cartesian Impedance)
+# ALL parameters read from here — no rebuild needed to change them.
+# Verify active values in the startup log after launching.
 # ============================================================
 
 /**:
   spring_controller:
     ros__parameters:
+      # Robot identification — must match robot_description
       arm_id: "fr3"
-      # arm_id must match the robot name in robot_description
 
-      # Controller mode: position_impedance | trajectory_impedance | compliant_motion
+      # ---- Controller mode --------------------------------------------------
+      # position_impedance   : hold the EE pose captured at activation
+      # trajectory_impedance : smooth min-jerk move to external target
+      # compliant_motion     : low stiffness, easily backdriveable
       impedance_mode: "position_impedance"
 
-      # Cartesian stiffness [tx, ty, tz, rx, ry, rz]
-      # Translation: N/m   |   Rotation: Nm/rad
-      cartesian_stiffness: [250.0, 250.0, 250.0, 20.0, 20.0, 20.0]
-
-      # Cartesian damping [tx, ty, tz, rx, ry, rz]
-      # Critically damped: D = 2*sqrt(K)
-      # Translation: 2*sqrt(200) = 28.28  |  Rotation: 2*sqrt(20) = 8.94
-      cartesian_damping: [28.28, 28.28, 28.28, 15, 15, 15]
-
-      # Nullspace stiffness [Nm/rad]
-      nullspace_stiffness: 0.0
-
-      # Desired nullspace joint configuration [rad] — FR3 standard ready pose
+      # ---- Cartesian stiffness [tx, ty, tz, rx, ry, rz] --------------------
+      # Translation: N/m  |  Rotation: Nm/rad
+      # Rule: always keep damping = 2*sqrt(stiffness) per DOF (critical damping)
+      # Lower = more compliant (softer spring)
+      # Higher = stiffer (follows desired pose more tightly)
+      cartesian_stiffness: [0.0, 0.0, 300.0, 0.0, 0.0, 25.0]
+      #cartesian_stiffness: [0.0, 50.0, 1000.0, 15.0, 15.0, 15.0]
+      # ---- Cartesian damping [tx, ty, tz, rx, ry, rz] ----------------------
+      # Must satisfy D = 2*sqrt(K) for critical damping (no overshoot, no oscillation)
+      # 2*sqrt(150) = 24.49  |  2*sqrt(15) = 7.75
+      cartesian_damping: [0.0, 0.0, 25.0, 0.75, 0.75, 7.75]
+      #cartesian_damping: [0.0, 50.5, 0.5, 7.75, 7.75, 7.75]
+      # ---- Nullspace control ------------------------------------------------
+      # Keeps the elbow near q_d_nullspace without disturbing the EE position.
+      nullspace_stiffness: 0.5
+      # FR3 standard ready pose [rad]
       q_d_nullspace: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
 
-      # First-order filter gain on desired pose (0.0 = frozen, 1.0 = instant)
-      filter_gain: 0.005
+      # ---- Pose filter gain -------------------------------------------------
+      # How fast the filtered desired pose tracks the raw target.
+      # Too small (0.005): 200ms lag → oscillatory catch-up → JERK
+      # Too large (1.0):   no smoothing → torque spikes → JERK
+      # 0.05 = ~20ms lag — good balance
+      filter_gain: 0.05
 
-      # Joint velocity low-pass filter (matches impedance_controller convention)
+      # ---- Velocity filter --------------------------------------------------
+      # Low-pass filter on measured joint velocities used in damping term.
+      # Too small (0.1): 16 Hz cutoff — damping too slow → JERK
+      # Too large (1.0): no filtering — noisy torques → JERK
+      # 0.3 ≈ 48 Hz cutoff — good balance
       velocity_filter_alpha: 0.1
 
-      # Compliance factor used in compliant_motion mode (0.0 - 2.0)
+      # ---- Torque rate limit [Nm per 1ms cycle] ----------------------------
+      # Clamps how fast torque can change each cycle. Prevents mechanical shock.
+      delta_tau_max: 1.0
+
+      # ---- Command timeout [s] ---------------------------------------------
+      # If no velocity command received for this duration, dq_cmd is zeroed
+      # and desired pose is snapped to current EE pose → clean stop, no drift.
+      # 0.025 = 25ms = 5 publisher cycles at 200Hz. Reduce if you need faster
+      # stop response; increase if you r publisher is slower than 200Hz.
+      cmd_timeout_sec: 0.025
+
+      # ---- Compliant motion -------------------------------------------------
+      # Scales stiffness by this factor in compliant_motion mode (0.0 - 2.0).
+      # Damping is scaled by sqrt(factor) to preserve critical damping ratio.
       compliance_factor: 0.5
 
-      # Duration [s] for smooth min-jerk trajectory moves
+      # ---- Trajectory duration [s] ------------------------------------------
+      # Duration for smooth min-jerk moves in trajectory_impedance mode.
       trajectory_duration: 5.0
 
-      # Base topic for Cartesian pose / joint / config commands
+      # ---- Topics -----------------------------------------------------------
+      # Base topic for direct Cartesian pose commands (PoseStamped),
+      # joint commands (_joint suffix), and config strings (_config suffix).
       command_topic: "/spring_command"
 
-      # Float64MultiArray joint velocity topic — same as joint_velocity_controller
+      # Joint velocity commands from Python pick-and-place scripts.
+      # Must match the topic your scripts publish to.
       cmd_topic: "/NS_1/joint_velocity_controller/commands"
