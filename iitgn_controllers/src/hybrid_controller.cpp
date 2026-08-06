@@ -19,7 +19,7 @@
 
 namespace iitgn_controllers {
 
-# Ros2 subscriber callbacks -- commandCallback and configCallback
+// Ros2 subscriber callbacks -- commandCallback and configCallback
 void HybridForceMotionController::commandCallback(
     const geometry_msgs::msg::PoseStamped::SharedPtr msg)
 {
@@ -63,14 +63,14 @@ void HybridForceMotionController::configCallback(
   const std::string& cmd = msg->data;
 
   if (cmd == "free" || cmd == "mode:free") {
-    phase_ = FREE_MOTION;
+    phase_ = Phase::FREE_MOTION;
     force_error_integral_.setZero();
     RCLCPP_INFO(get_node()->get_logger(), "Switched to FREE_MOTION");
     return;
   }
 
   if (cmd == "contact" || cmd == "mode:contact") {
-    phase_ = IN_CONTACT;
+    phase_ = Phase::IN_CONTACT;
     force_error_integral_.setZero();
     RCLCPP_INFO(get_node()->get_logger(), "Switched to IN_CONTACT");
     return;
@@ -170,7 +170,7 @@ return config;
     updateExternalWrench();
 
     // phase and subspace
-    updateContactPhase(dt);
+    // updateContactPhase(dt);
     Omega_ = computeOmega();
     Omega_bar_ = Matrix6d::Identity() - Omega_;
 
@@ -218,9 +218,6 @@ return config;
   Vector6d Fa_star = computeFaStar(dt);
   Vector6d Frs_star = computeFrsStar(J0);
   Vector7d tau_s = computeTauS(A);
-
-  Vector6d force_branch = Vector6d::Zero();
-  Vector6d active_force_branch = Vector6d::Zero();
 
   Vector6d F_task =
       Lambda0 * (Omega_ * Fm_star + Omega_bar_ * Fs_star + Frs_star) + Omega_bar_ * Fa_star;
@@ -443,7 +440,7 @@ dq_filtered_.setZero();          // joint velocity EWMA filter state
 force_error_integral_.setZero(); // PI integral state (computeFaStar()) — must not carry over between activations
 
 // --- Contact-phase state machine (two-state: FREE/ IN_CONTACT) ---
-phase_ = FREE_MOTION;
+phase_ = Phase::FREE_MOTION;
 contact_debounce_elapsed_ = 0.0;
 release_debounce_elapsed_ = 0.0;
 approach_elapsed_ = 0.0;
@@ -536,7 +533,7 @@ void HybridForceMotionController::applyVelocityFilter(double alpha)
   Matrix6d HybridForceMotionController::computeOmega() const
     {
     Matrix6d Omega = Matrix6d::Identity();
-    if (phase_ == APPROACHING_SURFACE || phase_ == IN_CONTACT) {
+    if (phase_ == Phase::IN_CONTACT) {
         for (int i = 0; i < 6; ++i) if (constrained_axes_[i]) Omega(i,i) = 0.0;             // constrained_axes - a boolean array, if motion is constrained in z if condition is true 
     }
     return Omega;
@@ -617,7 +614,7 @@ void HybridForceMotionController::applyVelocityFilter(double alpha)
     Matrix6d kfp, kfi;
     { std::lock_guard<std::mutex> lock(params_mutex_); kfp = k_fp_; kfi = k_fi_; }
 
-	        if (phase_ == IN_CONTACT) {
+	        if (phase_ == Phase::IN_CONTACT) {
 	            force_error_integral_ += error * dt;
 	            force_error_integral_.head<3>() =
 	                force_error_integral_.head<3>().cwiseMax(-max_force_I_error_).cwiseMin(max_force_I_error_);
