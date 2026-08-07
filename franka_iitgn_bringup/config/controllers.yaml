@@ -55,6 +55,8 @@
       move_to_start_example_controller:
         type: franka_example_controllers/MoveToStartExampleController
 
+      
+
       # ---------------------------
       # Broadcasters
       # ---------------------------
@@ -86,6 +88,8 @@
       move_to_start_controller:
         type: iitgn_controllers/MoveToStartController
 
+      hybrid_force_motion_controller:
+        type: iitgn_controllers/HybridForceMotionController
 
 # ============================================================
 # Common per-controller parameters
