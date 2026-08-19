@@ -4,8 +4,11 @@
 # ============================================================
 # Controller manager + controller type registrations
 # ============================================================
-#cp ~/Debojit_WS/franka_ros2_ws/src/franka_ws/franka_iitgn_bringup/config/controllers.yaml \
-#   ~/Debojit_WS/franka_ros2_ws/install/franka_iitgn_bringup/share/franka_iitgn_bringup/config/controllers.yaml
+#
+# "
+# cp ~/Debojit_WS/franka_ros2_ws/src/franka_ws/franka_iitgn_bringup/config/controllers.yaml \
+# ~/Debojit_WS/franka_ros2_ws/install/franka_iitgn_bringup/share/franka_iitgn_bringup/config/controllers.yaml
+# "
 /**:
   controller_manager:
     ros__parameters:
@@ -310,16 +313,17 @@
       # Rule: always keep damping = 2*sqrt(stiffness) per DOF (critical damping)
       # Lower = more compliant (softer spring)
       # Higher = stiffer (follows desired pose more tightly)
-      cartesian_stiffness: [250.0, 250.0, 250.0, 100.0, 100.0, 100.0]
+      cartesian_stiffness: [250.0, 250.0, 300.0, 15.0, 15.0, 15.0]
       #cartesian_stiffness: [0.0, 50.0, 1000.0, 15.0, 15.0, 15.0]
       # ---- Cartesian damping [tx, ty, tz, rx, ry, rz] ----------------------
       # Must satisfy D = 2*sqrt(K) for critical damping (no overshoot, no oscillation)
       # 2*sqrt(150) = 24.49  |  2*sqrt(15) = 7.75
-      cartesian_damping: [25.0, 25.0, 25.0, 7.75, 7.75, 7.75]
+      # cartesian_damping: [25.0, 25.0, 25.0, 7.75, 7.75, 7.75]
+      cartesian_damping: [150.0, 150.0, 150.0, 7.5, 7.5, 7.5]
       #cartesian_damping: [0.0, 50.5, 0.5, 7.75, 7.75, 7.75]
       # ---- Nullspace control ------------------------------------------------
       # Keeps the elbow near q_d_nullspace without disturbing the EE position.
-      nullspace_stiffness: 0.5
+      nullspace_stiffness: 0.0
       # FR3 standard ready pose [rad]
       q_d_nullspace: [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
 
