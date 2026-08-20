@@ -1269,7 +1269,10 @@ SpringController::calculateCartesianImpedanceTorques(
   std::array<double, 7> coriolis_array =
       franka_robot_model_->getCoriolisForceVector();
   Eigen::Map<Vector7d> coriolis(coriolis_array.data());
+std::array<double, 7> gravity_array =
+    franka_robot_model_->getGravityForceVector();
 
+Eigen::Map<Vector7d> gravity(gravity_array.data());
   std::array<double, 42> jacobian_array =
       franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
   Eigen::Map<Eigen::Matrix<double, 6, 7>> J(jacobian_array.data());
@@ -1312,7 +1315,7 @@ SpringController::calculateCartesianImpedanceTorques(
       (ns_k * (q_ns - q_) -
        (2.0 * std::sqrt(std::max(ns_k, 0.0))) * dq_filtered_);
 
-  return tau_task + coriolis + tau_nullspace;
+  return tau_task + coriolis + gravity + tau_nullspace;
 }
 
 // ============================================================================

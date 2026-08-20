@@ -355,7 +355,8 @@
       # ---- Compliant motion -------------------------------------------------
       # Scales stiffness by this factor in compliant_motion mode (0.0 - 2.0).
       # Damping is scaled by sqrt(factor) to preserve critical damping ratio.
-      compliance_factor: 0.5
+      # compliance_factor: 0.5
+      compliance_factor: 1.0
 
       # ---- Trajectory duration [s] ------------------------------------------
       # Duration for smooth min-jerk moves in trajectory_impedance mode.
