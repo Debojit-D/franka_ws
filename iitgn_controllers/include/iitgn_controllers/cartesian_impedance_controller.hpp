@@ -177,7 +177,9 @@ class SpringController : public controller_interface::ControllerInterface {
   // ---- Methods -------------------------------------------------------------
   void     updateJointStates();
   void     calculateDesiredCartesianTrajectory(const rclcpp::Time& time);
-  Vector7d calculateCartesianImpedanceTorques();
+//   Vector7d calculateCartesianImpedanceTorques();
+Vector6d calculateDesiredCartesianVelocity(const rclcpp::Time& time);
+Vector7d calculateCartesianImpedanceTorques(const Vector6d& desired_velocity);
   void     processExternalCommand();
   void     applyVelocityFilter(double alpha);
   bool     validateCartesianLimits(const Eigen::Vector3d& position) const;
