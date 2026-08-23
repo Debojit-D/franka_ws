@@ -1266,174 +1266,48 @@ SpringController::calculateDesiredCartesianVelocity(const rclcpp::Time& time)
 // ============================================================================
 
 SpringController::Vector7d
-SpringController::calculateCartesianImpedanceTorques()
+SpringController::calculateCartesianImpedanceTorques(const Vector6d& cartesian_velocity_desired)
 {
-  // --------------------------------------------------------------------------
-  // Current EE pose
-  // --------------------------------------------------------------------------
-  auto [current_orientation, current_position] =
-      franka_cartesian_pose_->getCurrentOrientationAndTranslation();
-
-  // --------------------------------------------------------------------------
-  // Position error
-  // --------------------------------------------------------------------------
-  const Eigen::Vector3d position_error =
-      position_d_ - current_position;
-
-  // --------------------------------------------------------------------------
-  // Orientation error
-  // --------------------------------------------------------------------------
-  Eigen::Quaterniond q_d = orientation_d_;
-  const Eigen::Quaterniond q_c = current_orientation;
-
-  // Always use the shortest quaternion path
-  if (q_c.coeffs().dot(q_d.coeffs()) < 0.0) {
-    q_d.coeffs() = -q_d.coeffs();
-  }
-
-  const Eigen::Vector3d orient_err =
-      (q_d * q_c.inverse()).vec();
-
-  // --------------------------------------------------------------------------
-  // Full Cartesian pose error
-  //
-  // [ dx dy dz dRx dRy dRz ]
-  // --------------------------------------------------------------------------
-  Vector6d cartesian_error;
-  cartesian_error.head(3) = position_error;
-  cartesian_error.tail(3) = orient_err;
-
-  // --------------------------------------------------------------------------
-  // Robot model quantities
-  // --------------------------------------------------------------------------
-  std::array<double, 7> coriolis_array =
-      franka_robot_model_->getCoriolisForceVector();
-
+  std::array<double, 7> coriolis_array = franka_robot_model_->getCoriolisForceVector();
   Eigen::Map<Vector7d> coriolis(coriolis_array.data());
 
   std::array<double, 42> jacobian_array =
-      franka_robot_model_->getZeroJacobian(
-          franka::Frame::kEndEffector);
+      franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
+  Eigen::Map<Eigen::Matrix<double, 6, 7>> J(jacobian_array.data());
 
-  Eigen::Map<Eigen::Matrix<double, 6, 7>> J(
-      jacobian_array.data());
+  const Vector6d cartesian_velocity = J * dq_filtered_;
+  const Vector6d velocity_error = cartesian_velocity_desired - cartesian_velocity;
 
-  // --------------------------------------------------------------------------
-  // Measured Cartesian velocity
-  // --------------------------------------------------------------------------
-  const Vector6d cartesian_velocity =
-      J * dq_filtered_;
-
-  // --------------------------------------------------------------------------
-  // Read gains and parameters
-  // --------------------------------------------------------------------------
-  Matrix6d K, D;
-  double ns_k;
-  double comp;
+  Matrix6d D;
+  double ns_k, comp;
   Vector7d q_ns;
-  ControllerMode mode;
-
   {
     std::lock_guard<std::mutex> lock(params_mutex_);
-
-    K     = cartesian_stiffness_;
-    D     = cartesian_damping_;
-    ns_k  = nullspace_stiffness_;
-    comp  = compliance_factor_;
-    q_ns  = q_d_nullspace_;
-    mode  = impedance_mode_;
+    D    = cartesian_damping_;
+    ns_k = nullspace_stiffness_;
+    comp = compliance_factor_;
+    q_ns = q_d_nullspace_;
   }
 
-  // --------------------------------------------------------------------------
-  // Desired Cartesian velocity
-  //
-  // IMPORTANT:
-  // This should come from your HopfForceDS.
-  //
-  // If your DS currently produces only translational velocity, the rotational
-  // part is kept at zero.
-  // --------------------------------------------------------------------------
-  Vector6d desired_cartesian_velocity;
-  desired_cartesian_velocity.setZero();
+  const double d_scale = std::sqrt(comp);
+  const Vector6d F_impedance = (d_scale * D) * velocity_error;
+  const Vector7d tau_task = J.transpose() * F_impedance;
 
-  // ================================================================
-  // PUT YOUR DS VELOCITY HERE
-  //
-  // Example:
-  //
-  // desired_cartesian_velocity.head(3) = ds_velocity;
-  //
-  // where ds_velocity is [vx, vy, vz].
-  //
-  // ================================================================
-  desired_cartesian_velocity.head(3) = ds_velocity;
-
-  // If your DS also generates angular velocity:
-  //
-  // desired_cartesian_velocity.tail(3) = ds_angular_velocity;
-
-
-  // --------------------------------------------------------------------------
-  // Velocity tracking error
-  //
-  // v_error = v_d - v
-  // --------------------------------------------------------------------------
-  const Vector6d velocity_error =
-      desired_cartesian_velocity - cartesian_velocity;
-
-  // --------------------------------------------------------------------------
-  // Compliance scaling
-  //
-  // Keep the same scaling behavior as the original controller.
-  // --------------------------------------------------------------------------
-  const double k_scale =
-      (mode == COMPLIANT_MOTION) ? comp : 1.0;
-
-  const double d_scale =
-      (mode == COMPLIANT_MOTION) ? std::sqrt(comp) : 1.0;
-
-  // --------------------------------------------------------------------------
-  // Cartesian impedance
-  //
-  //                 POSITION TERM       VELOCITY TERM
-  //
-  // F = K (x_d - x) + D (v_d - v)
-  //
-  // The position term MUST remain here.
-  // It provides the restoring force needed to compensate for gravity-model
-  // mismatch and prevents the robot from simply dropping when v_d = 0.
-  // --------------------------------------------------------------------------
-  const Vector6d F_impedance =
-      (k_scale * K) * cartesian_error
-      + (d_scale * D) * velocity_error;
-
-  // --------------------------------------------------------------------------
-  // Cartesian wrench -> joint torques
-  // --------------------------------------------------------------------------
-  const Vector7d tau_task =
-      J.transpose() * F_impedance;
-
-  // --------------------------------------------------------------------------
-  // Nullspace control
-  // --------------------------------------------------------------------------
-  const Eigen::MatrixXd JJt =
-      J * J.transpose();
-
-  const Eigen::MatrixXd J_inv =
-      J.transpose() * JJt.inverse();
-
+  const Eigen::MatrixXd JJt   = J * J.transpose();
+  const Eigen::MatrixXd J_inv = J.transpose() * JJt.inverse();
   const Vector7d tau_nullspace =
-      (Eigen::MatrixXd::Identity(7, 7)
-       - J.transpose() * J_inv.transpose())
-      *
-      (
-        ns_k * (q_ns - q_)
-        - (2.0 * std::sqrt(ns_k)) * dq_filtered_
-      );
+      (Eigen::MatrixXd::Identity(7, 7) - J.transpose() * J_inv.transpose()) *
+      (ns_k * (q_ns - q_) - (2.0 * std::sqrt(ns_k)) * dq_filtered_);
 
-  // --------------------------------------------------------------------------
-  // Final torque
-  // --------------------------------------------------------------------------
+  RCLCPP_INFO_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 500,
+      "v_des=[%.3f %.3f %.3f | %.3f %.3f %.3f]  v_meas=[%.3f %.3f %.3f | %.3f %.3f %.3f]  err=[%.3f %.3f %.3f | %.3f %.3f %.3f]",
+      cartesian_velocity_desired(0), cartesian_velocity_desired(1), cartesian_velocity_desired(2),
+      cartesian_velocity_desired(3), cartesian_velocity_desired(4), cartesian_velocity_desired(5),
+      cartesian_velocity(0), cartesian_velocity(1), cartesian_velocity(2),
+      cartesian_velocity(3), cartesian_velocity(4), cartesian_velocity(5),
+      velocity_error(0), velocity_error(1), velocity_error(2),
+      velocity_error(3), velocity_error(4), velocity_error(5));
+
   return tau_task + coriolis + tau_nullspace;
 }
 
