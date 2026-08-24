@@ -170,7 +170,9 @@ class SpringController : public controller_interface::ControllerInterface {
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr          joint_command_subscriber_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr                 impedance_config_subscriber_;
   rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr      vel_cmd_subscriber_;
-
+  
+  // ---- Publishers ------------------------------------------------------------
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr         debug_publisher_;
   // Protects dq_cmd_, last_cmd_time_, and command state flags across threads.
   std::mutex command_mutex_;
 

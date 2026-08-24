@@ -962,21 +962,54 @@ SpringController::update(const rclcpp::Time& time, const rclcpp::Duration& perio
   // zero on timeout — see calculateDesiredCartesianVelocity().)
   const Vector6d cartesian_velocity_desired = calculateDesiredCartesianVelocity(time);
 
-  Vector7d tau_d = calculateCartesianImpedanceTorques(cartesian_velocity_desired);
+  Vector7d tau_computed = calculateCartesianImpedanceTorques(cartesian_velocity_desired);
 
   double delta_tau_max;
   {
     std::lock_guard<std::mutex> lock(params_mutex_);
     delta_tau_max = k_delta_tau_max_;
   }
-  tau_d    = saturateTorqueRate(tau_d, tau_J_d_, delta_tau_max);
-  tau_J_d_ = tau_d;
+  Vector7d tau_saturated = saturateTorqueRate(tau_computed, tau_J_d_, delta_tau_max);
+  tau_J_d_ = tau_saturated;
 
   for (int i = 0; i < num_joints; ++i) {
-    tau_d(i) = std::clamp(tau_d(i), -max_torques[i], max_torques[i]);
-    command_interfaces_[i].set_value(tau_d(i));
+    tau_saturated(i) = std::clamp(tau_saturated(i), -max_torques[i], max_torques[i]);
+    command_interfaces_[i].set_value(tau_saturated(i));
   }
 
+  // -------------------------------------------------------------
+  // Debug publish: v_des(6), v_meas(6), tau_computed(7), tau_saturated(7),
+  // cartesian_damping diag(6), delta_tau_max(1), nullspace_stiffness(1)
+  // Total layout: [0:6]=v_des [6:12]=v_meas [12:19]=tau_computed
+  //               [19:26]=tau_saturated [26:32]=damping_diag
+  //               [32]=delta_tau_max [33]=nullspace_stiffness
+  // -------------------------------------------------------------
+  {
+    std::array<double, 42> jacobian_array =
+        franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector);
+    Eigen::Map<Eigen::Matrix<double, 6, 7>> J(jacobian_array.data());
+    const Vector6d v_meas = J * dq_filtered_;
+
+    Matrix6d D;
+    double ns_k;
+    {
+      std::lock_guard<std::mutex> lock(params_mutex_);
+      D = cartesian_damping_;
+      ns_k = nullspace_stiffness_;
+    }
+
+    std_msgs::msg::Float64MultiArray dbg;
+    dbg.data.resize(34);
+    for (int i = 0; i < 6; ++i) dbg.data[i]      = cartesian_velocity_desired(i);
+    for (int i = 0; i < 6; ++i) dbg.data[6 + i]  = v_meas(i);
+    for (int i = 0; i < 7; ++i) dbg.data[12 + i] = tau_computed(i);
+    for (int i = 0; i < 7; ++i) dbg.data[19 + i] = tau_saturated(i);
+    for (int i = 0; i < 6; ++i) dbg.data[26 + i] = D(i, i);
+    dbg.data[32] = delta_tau_max;
+    dbg.data[33] = ns_k;
+
+    debug_publisher_->publish(dbg);
+  }
   return controller_interface::return_type::OK;
 }
 
@@ -1071,6 +1104,9 @@ CallbackReturn SpringController::on_configure(
 
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile();
 
+    debug_publisher_ = node->create_publisher<std_msgs::msg::Float64MultiArray>(
+    "/spring_controller_debug", rclcpp::QoS(10));
+
     joint_command_subscriber_ =
         node->create_subscription<sensor_msgs::msg::JointState>(
             command_topic_ + "_joint", qos,
@@ -1146,7 +1182,7 @@ SpringController::parametersCallback(const std::vector<rclcpp::Parameter>& param
       RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] velocity_filter_alpha = %.3f", velocity_filter_alpha_);
 
     } else if (name == "delta_tau_max") {
-      k_delta_tau_max_ = std::max(0.1, param.as_double());
+      k_delta_tau_max_ = std::max(0.01, param.as_double());
       RCLCPP_INFO(get_node()->get_logger(), "[RUNTIME] delta_tau_max = %.2f Nm", k_delta_tau_max_);
 
     } else if (name == "cmd_timeout_sec") {
